@@ -53,7 +53,12 @@ input, button, select { font: inherit; color: inherit; }
 .rb { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--bd);
       background: var(--surface); display: grid; place-items: center; cursor: pointer;
       flex: none; color: var(--mut); }
-.wrap { max-width: 560px; margin: 0 auto; padding: 4px 16px 16px; }
+/* width:100% matters more than it looks. Without it the box is `auto`, and an element
+   with auto side margins is sized shrink-to-fit — never narrower than its own min-content.
+   A hand too wide to fit then made the whole page that wide, which put everything else
+   off-centre and ran the buttons off the right-hand edge. With an explicit width the
+   max-width caps it and nothing inside can push it out. */
+.wrap { width: 100%; max-width: 560px; margin: 0 auto; padding: 4px 16px 16px; }
 .stack { display: flex; flex-direction: column; gap: 13px; }
 body { padding-bottom: 74px; }
 
@@ -71,20 +76,6 @@ body.fit .nav { position: static; }
 body.fit #table { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 body.fit #play { flex: 1; min-height: 0; }
 body.fit .felt { height: 100%; justify-content: space-between; }
-/* A short screen, or a hand that has grown: everybody gives up height before the table
-   gives up fitting. */
-@media (max-height: 700px) {
-  .who { width: 48px; height: 81px; }
-  .played .who { width: 62px; height: 105px; }
-  .queue { width: 62px; height: 105px; } .queue .who { width: 46px; height: 78px; }
-  .line { min-height: 86px; } .middle { padding: 4px 0 0; } .btn { min-height: 46px; }
-}
-@media (min-height: 820px) {
-  .who { width: 66px; height: 112px; }
-  .played .who { width: 92px; height: 156px; }
-  .queue { width: 92px; height: 156px; } .queue .who { width: 66px; height: 112px; }
-}
-
 .nav { position: fixed; left: 0; right: 0; bottom: 0; background: var(--surface);
        border-top: 1px solid var(--bd); z-index: 30;
        padding-bottom: env(safe-area-inset-bottom, 0px); }
@@ -205,9 +196,24 @@ body.fit .felt { height: 100%; justify-content: space-between; }
                    height: 86%; margin-left: -43%; border-radius: 50%;
                    box-shadow: 0 0 0 2.5px var(--me); opacity: .55; pointer-events: none; }
 
-/* They shift their weight, so a table nobody has touched is not a photograph. */
+/* ---------- what moves, and what does not ----------
+   Everything here animates `transform` or `opacity` and nothing else, because those are
+   the two a browser can hand to the compositor and run without laying the page out again.
+
+   And the count is kept down on purpose. Breathing used to run on EVERY figure, which on
+   a full table is fifteen separate infinite animations, each re-compositing a group of
+   forty-odd nodes for as long as the table is open. It now runs only on the one in the
+   middle and the two waiting — three instead of fifteen — and the hand gets its movement
+   from the thing it actually needs to say. */
 @keyframes sway { 50% { transform: translateY(-1.6px); } }
-.body { animation: sway 3.8s ease-in-out infinite; }
+.played .body, .queue .body { animation: sway 3.8s ease-in-out infinite; }
+
+/* Whoever you can send out puts their hand up. It is the fourth signal that is not
+   colour, after the value, the shading and the tap doing nothing — and the one you can
+   read across the room. One rotation on one group; no redraw. */
+.who .armR { transform-box: view-box; transform-origin: 42.4px 33.5px;
+             transition: transform .3s cubic-bezier(.22,.7,.3,1); }
+.line .who.on .armR { transform: rotate(-144deg); }
 
 /* ---------- the table ----------
    One perspective for the whole felt. The floor is tilted away from you and everybody on
@@ -274,7 +280,22 @@ body.fit .felt { height: 100%; justify-content: space-between; }
 .queue .who { position: absolute; left: 0; bottom: 0; width: 56px; height: 95px;
               transform-origin: 50% 100%; }
 @keyframes called { 40% { transform: translateY(-8px) scale(1.05); } }
-.queue.calling .who:last-child { animation: called .3s ease; }
+.queue.calling .who { animation: called .3s ease; }
+
+/* The quietest thing on the table. One element, one slow loop of two properties. */
+.heart { position: absolute; left: 50%; top: 6%; width: 9px; height: 9px;
+         margin-left: -17px; pointer-events: none; opacity: 0;
+         background: var(--bad); border-radius: 50% 50% 0 0;
+         transform: rotate(-45deg); animation: adore 7s ease-in-out infinite; }
+.heart::before, .heart::after { content: ""; position: absolute; width: 9px; height: 9px;
+         background: inherit; border-radius: 50%; }
+.heart::before { top: -4.5px; left: 0; }
+.heart::after { top: 0; right: -4.5px; }
+@keyframes adore {
+  0%, 62%, 100% { opacity: 0; transform: rotate(-45deg) translate(0, 0) scale(.6); }
+  72%           { opacity: .85; transform: rotate(-45deg) translate(0, 0) scale(1); }
+  92%           { opacity: 0; transform: rotate(-45deg) translate(5px, -5px) scale(.9); }
+}
 
 /* The turn clock: a hairline that drains, under the table where your eyes already are. No
    number — watching a number is not the same as noticing. */
@@ -289,9 +310,15 @@ body.fit .felt { height: 100%; justify-content: space-between; }
    So: somebody else's clock is a hairline you can ignore, yours is the accent, and the
    last few seconds are red. The information is identical. Only the volume moved. */
 .clock { height: 3px; margin: 10px 46px 0; border-radius: 3px; background: var(--bd); }
+/* Drained by scaling, not by resizing. A width transition is the obvious way to do a
+   progress bar and the expensive way: width is a layout property, so every frame of a
+   one-second transition re-lays the page out — and this one restarts every second for as
+   long as the game is open. transform is the one a browser can hand to the compositor,
+   and the bar looks identical. */
 .clock i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 3px;
            background: var(--bd); filter: brightness(.92);
-           transition: width 1s linear, background .25s ease; }
+           transform-origin: left center;
+           transition: transform 1s linear, background .25s ease; }
 .clock.mine i { background: var(--me); filter: none; }
 .clock.low i { background: var(--bad); filter: none; }
 
@@ -307,8 +334,22 @@ body.fit .felt { height: 100%; justify-content: space-between; }
    They stand in a line at the front, every one of them whole. This is what a fan of cards
    cannot do: a fan hides two of the three places a card prints its value, and here nothing
    is covering anything. */
-.line { display: flex; justify-content: center; align-items: flex-end; min-height: 104px;
-        padding: 4px 8px 2px; transform-style: preserve-3d; }
+/* `--ideal` is how wide each of them would like to be on this screen; the script makes
+   them narrower when a hand has grown too big for that. Height follows from the drawing's
+   own proportions rather than being set twice and drifting. */
+/* It wraps as a last resort. Below about 34 pixels the value stops being readable, so
+   when a hand grows past what one row can hold at that size the line takes a second row
+   rather than making everybody too small to read — which is what a hand of cards does
+   when it gets big, and it keeps every one of them whole and on the screen. */
+.line { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end;
+        align-content: flex-end; min-height: 104px;
+        padding: 4px 8px 2px; transform-style: preserve-3d; --ideal: 56px; }
+/* Width AND height, both set by the script. `aspect-ratio` with `height:auto` left the
+   height for the layout to work out, and under the table's perspective each figure then
+   projected to a slightly different size depending on how far it sat from the vanishing
+   point — a row that was perfectly aligned in layout rendered as a staircase climbing off
+   the top of the screen. Two explicit numbers cannot do that. */
+.line .who { width: var(--ideal); }
 /* A flex item will not shrink below the width of its own contents, and seven people side
    by side are wider than a phone. Without this the hand pushed the whole page out to 436
    pixels on a 390 pixel screen — and then the measuring that closes the line up measured
@@ -329,9 +370,15 @@ body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .middle { min-wid
 }
 #table.sending .said { opacity: .55; }
 
-@keyframes stepOut { from { transform: var(--from); opacity: 1; }
-                     to { transform: var(--to); opacity: 0; } }
-.who.leaving { animation: stepOut .36s ease-in forwards; pointer-events: none; }
+/* Sent out: they jump, and land in the middle. The arc is the whole difference between
+   somebody being moved and somebody going. */
+@keyframes stepOut {
+  from { transform: var(--from); opacity: 1; }
+  55%  { transform: var(--mid); opacity: 1; }
+  to   { transform: var(--to); opacity: 0; }
+}
+.who.leaving { animation: stepOut .46s cubic-bezier(.3,0,.5,1) forwards;
+               pointer-events: none; }
 @keyframes joinIn { from { transform: var(--from); opacity: 0; }
                     60% { opacity: 1; }
                     to { transform: var(--to); opacity: 1; } }
@@ -377,6 +424,32 @@ body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .middle { min-wid
 /* The gradients live in the page once and every figure points at them. */
 .defs { position: absolute; width: 0; height: 0; overflow: hidden; }
 
+
+/* ---------- the size of everybody ----------
+   These sat at the top of the file, where the plain `.who` and `.queue` rules a hundred
+   lines below them won on source order alone. Every phone got the same 56-pixel figures:
+   a 568-pixel SE had 19 pixels of table to spare, and a 932-pixel Pro Max had 383 — which
+   is two fifths of a large screen doing nothing while the card everybody has to read sat
+   at 78 pixels. A bigger phone should buy a bigger table, not more emptiness.
+
+   Down here they are the last word, which is what they were always meant to be. */
+@media (max-height: 700px) {
+  .played .who { width: 64px; height: 114px; }
+  .queue { width: 64px; height: 114px; } .queue .who { width: 48px; height: 85px; }
+  .line { min-height: 84px; --ideal: 50px; }
+  .middle { padding: 4px 0 0; } .btn { min-height: 46px; }
+}
+@media (min-height: 820px) {
+  .played .who { width: 100px; height: 178px; }
+  .queue { width: 100px; height: 178px; } .queue .who { width: 72px; height: 128px; }
+  .line { min-height: 132px; --ideal: 72px; }
+}
+@media (min-height: 900px) {
+  .played .who { width: 112px; height: 200px; }
+  .queue { width: 112px; height: 200px; } .queue .who { width: 80px; height: 142px; }
+  .line { min-height: 146px; --ideal: 78px; }
+}
+
 /* One block, so there is one place to look. Everything still changes — instantly — and the
    game is identical to play.
 
@@ -386,9 +459,11 @@ body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .middle { min-wid
    keeps the part that does it. */
 @media (prefers-reduced-motion: reduce) {
   .who, .wash, .clock i, .sw, .sw i, .opp { transition: none; }
-  .body { animation: none; }
+  .played .body, .queue .body { animation: none; }
   .who.leaving, .who.joining, .who.arriving,
-  .queue.calling .who:last-child { animation: none; }
+  .queue.calling .who, .heart { animation: none; }
+  .heart { opacity: .7; transform: rotate(-45deg); }
+  .who .armR { transition: none; }
   .felt { perspective: none; }
   .floor { display: none; }
 }

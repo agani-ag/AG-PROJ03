@@ -918,22 +918,31 @@ class TheDeckIsPeopleTests(TestCase):
         return (Path(django_settings.BASE_DIR) / 'games' / 'templates' / 'games' / 'user'
                 / 'room.html').read_text(encoding='utf-8')
 
-    def test_every_light_the_script_paints_with_is_in_the_page(self):
-        """The moulding is a handful of gradients defined once in the template and pointed
-        at from the script. Delete one and every figure that used it goes flat black — on
-        the table, in your hand, and on the round-over screen at once. Nothing throws."""
-        js = self.js()
-        wanted = set(re.findall(r'url\(#([a-z0-9-]+)\)', js))
-        # The five kit gradients are never written out whole — they are built as
-        # "url(#k-" + key + ")" from the colour, so a regex looking for a literal finds
-        # four of the nine and misses every one that matters. The keys come from the map
-        # the script builds them with, plus the grey the ones still waiting wear.
-        keys = set(re.findall(r':\s*"([a-z])"', js[js.index('var KEY'):js.index('var FLAT')]))
-        self.assertEqual(keys, set('rygb'), 'the four colours are not where they were')
-        wanted |= {'k-' + k for k in keys | {'n'}}
-        self.assertGreaterEqual(len(wanted), 9)
-        defined = set(re.findall(r'<radialGradient id="([a-z0-9-]+)"', self.room_template()))
-        self.assertEqual(wanted - defined, set())
+    def test_nothing_is_painted_with_something_that_is_not_there(self):
+        """Every `url(#id)` the script paints with has to exist in the page. Delete one and
+        whatever used it goes flat black — on the table, in your hand and on the round-over
+        screen at once, and nothing throws.
+
+        It used to be nine gradients. The drawing is flat now and only the wild's clip path
+        is left, which this still watches: the wild is the one figure built by cutting four
+        colours to a shape, and without the shape it is four rectangles.
+        """
+        wanted = set(re.findall(r'url\(#([a-z0-9-]+)\)', self.js()))
+        built = set(re.findall(r'"(\w+)" \+ \(clipCount', self.js()))
+        page = self.room_template()
+        defined = set(re.findall(r'<(?:radialGradient|linearGradient|clipPath) id="([a-z0-9-]+)"',
+                                 page))
+        self.assertEqual(wanted - defined - {'" + clipId + "'}, set())
+        self.assertTrue(built or 'clipId' in self.js(),
+                        'the wild is no longer cut to shape')
+
+    def test_the_page_carries_no_paint_nothing_uses(self):
+        """The nine gradients outlived the look that needed them, and went on being sent to
+        every player on every load."""
+        page = self.room_template()
+        for ident in re.findall(r'<radialGradient id="([a-z0-9-]+)"', page):
+            self.assertIn('url(#' + ident + ')', self.js() + self.css(),
+                          f'#{ident} is defined in the page and painted by nothing')
 
     def test_a_line_of_people_cannot_push_the_page_wider_than_the_phone(self):
         """Seven of them side by side are wider than a phone, and a flex item will not
@@ -1003,76 +1012,62 @@ def _at(stops, want):
 class ItCanBeReadTests(TestCase):
     """The value on a figure's chest is the only thing on this table that MUST be read.
 
-    It is printed on a gradient, which makes the usual way of checking this useless in both
-    directions: measured against the lightest stop everything fails, and against the mid
-    colour anybody would quote everything flatters itself. So this resolves the gradient AT
-    THE POINT THE GLYPH SITS and measures against that.
+    This used to resolve a gradient at the exact point the glyph sat, because the chest was
+    a moulded surface that changed colour across itself. The drawing is flat now: a kit is
+    one colour, so the measurement is the honest simple one it could never be before.
 
-    Doing it found that white on green was 2.6:1 — under even the 3:1 that large text needs
-    — on the one table where colour is deliberately never the only signal. The fix was to
-    bring each mid stop forward and down, which darkens the middle of the body without
-    touching the highlight at the top-left, where there is no type.
-
-    The glyph also carries a dark outline, which helps a real eye and is not counted here.
+    Doing it the hard way was still worth it — it is how white-on-green was caught at
+    2.6:1, under even the 3:1 that large text needs, on the one table whose first principle
+    is that colour is never the only signal. The colours below are the ones that fixed it.
     """
-
-    # Where the glyph is, taken from the drawing rather than guessed: the torso path's
-    # bounds, and the text baseline the script sets.
-    BODY = (14.4, 41.0, 49.6, 81.0)
-    SIZE = 26.0
 
     def setUp(self):
         base = Path(django_settings.BASE_DIR)
-        self.page = (base / 'games' / 'templates' / 'games' / 'user'
-                     / 'room.html').read_text(encoding='utf-8')
-        self.css = (base / 'static' / 'games' / 'user.css').read_text(encoding='utf-8')
         self.js = (base / 'static' / 'games' / 'user.js').read_text(encoding='utf-8')
+        self.css = (base / 'static' / 'games' / 'user.css').read_text(encoding='utf-8')
 
-    def gradients(self):
-        found = {}
-        for m in re.finditer(
-                r'<radialGradient id="(k-[a-z])"([^>]*)>(.*?)</radialGradient>',
-                self.page, re.S):
-            head, body = m.group(2), m.group(3)
-            found[m.group(1)] = (
-                float(re.search(r'cx="(\d+)%', head).group(1)) / 100,
-                float(re.search(r'cy="(\d+)%', head).group(1)) / 100,
-                float(re.search(r'r="(\d+)%', head).group(1)) / 100,
-                [(float(o or 0), c) for o, c in re.findall(
-                    r'offset="([\d.]*)"\s+stop-color="(#[0-9a-fA-F]{6})"', body)])
-        return found
+    def palette(self, name):
+        """A colour map straight out of the script, so this cannot drift from what paints."""
+        block = re.search(r'var ' + name + r' = \{([^}]*)\}', self.js).group(1)
+        return dict(re.findall(r'(\w+): "(#[0-9a-fA-F]{6})"', block))
 
-    def behind_the_glyph(self, key):
-        cx, cy, radius, stops = self.gradients()[key]
-        baseline = float(re.search(r'y: "(\d+)", "text-anchor"', self.js).group(1))
-        x = (32.0 - self.BODY[0]) / (self.BODY[2] - self.BODY[0])
-        y = ((baseline - self.SIZE * 0.35) - self.BODY[1]) / (self.BODY[3] - self.BODY[1])
-        reach = min(1.0, ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5 / radius)
-        return _at(stops, reach)
-
-    def test_the_value_reads_on_every_colour_it_is_printed_on(self):
+    def test_the_value_reads_on_every_kit_it_is_printed_on(self):
         """Large bold text needs 3:1 for AA and 4.5:1 for AAA. This asks for AAA, because
         the value IS the game — a 7 you cannot read is not a card you can play."""
-        ink = {'k-y': '#4a3300'}                 # yellow is the one that cannot take white
-        for key, colour in (('k-r', 'red'), ('k-y', 'yellow'),
-                            ('k-g', 'green'), ('k-b', 'blue')):
+        kit = self.palette('KIT')
+        self.assertEqual(set(kit) >= {'r', 'y', 'g', 'b'}, True, 'a colour has gone missing')
+        dark = re.search(r'fill: card\.c === "yellow" \? "(#[0-9a-fA-F]{6})"', self.js).group(1)
+        for key, colour in (('r', 'red'), ('y', 'yellow'), ('g', 'green'), ('b', 'blue')):
             with self.subTest(colour=colour):
-                behind = self.behind_the_glyph(key)
-                got = contrast(ink.get(key, '#ffffff'), behind)
+                ink = dark if key == 'y' else '#ffffff'
+                got = contrast(ink, kit[key])
                 self.assertGreaterEqual(
                     round(got, 1), 4.5,
-                    f'{colour}: the value is {got:.1f}:1 on {behind} behind the glyph')
+                    f'{colour}: the value is {got:.1f}:1 on {kit[key]}')
 
-    def test_the_ink_chosen_for_each_colour_is_the_better_of_the_two(self):
+    def test_the_ink_on_each_kit_is_the_better_of_the_two(self):
         """Not a style choice. Whichever of white or near-black reads better on the colour
-        behind the glyph is the one that should be there, and yellow is the only one of the
-        four where that is not white."""
-        for key in ('k-r', 'k-y', 'k-g', 'k-b'):
-            behind = self.behind_the_glyph(key)
-            on_white, on_dark = contrast('#ffffff', behind), contrast('#4a3300', behind)
-            better = '#4a3300' if on_dark > on_white else '#ffffff'
-            used = '#4a3300' if key == 'k-y' else '#ffffff'
-            self.assertEqual(used, better, f'{key} is printed in the worse of the two inks')
+        is the one that belongs there, and yellow is the only one of the four where that is
+        not white."""
+        kit = self.palette('KIT')
+        dark = re.search(r'fill: card\.c === "yellow" \? "(#[0-9a-fA-F]{6})"', self.js).group(1)
+        for key in ('r', 'y', 'g', 'b'):
+            with self.subTest(kit=key):
+                better = dark if contrast(dark, kit[key]) > contrast('#ffffff', kit[key]) \
+                    else '#ffffff'
+                used = dark if key == 'y' else '#ffffff'
+                self.assertEqual(used, better, f'{key} is printed in the worse of the two')
+
+    def test_the_shadow_tone_is_a_shadow_and_not_another_colour(self):
+        """Two tones a garment is what gives a flat drawing form. The darker one has to be
+        clearly darker — near enough and the shape goes flat again — and it has to stay the
+        same colour, or the kit stops being one colour and the signal blurs."""
+        kit, shade = self.palette('KIT'), self.palette('SHADE')
+        for key in ('r', 'y', 'g', 'b', 'n'):
+            with self.subTest(kit=key):
+                step = contrast(kit[key], shade[key])
+                self.assertGreater(step, 1.25, f'{key}: the shadow is too close to the kit')
+                self.assertLess(step, 2.6, f'{key}: the shadow reads as a second colour')
 
     def test_every_word_on_the_table_clears_AA(self):
         """The smallest print was 2.4:1 against the page, which is the line under the table
@@ -1087,9 +1082,9 @@ class ItCanBeReadTests(TestCase):
             for name in ('ink', 'mut', 'faint', 'me', 'bad'):
                 with self.subTest(theme=theme, token=name):
                     got = contrast(tokens[name], tokens['bg'])
-                    self.assertGreaterEqual(
-                        round(got, 1), 4.5,
-                        f'{theme} --{name} is {got:.1f}:1 on --bg')
+                    self.assertGreaterEqual(round(got, 1), 4.5,
+                                            f'{theme} --{name} is {got:.1f}:1 on --bg')
+
 
 class NothingMovesIfYouAskedItNotToTests(TestCase):
     """Every animation this module defines is switched off under prefers-reduced-motion.
@@ -1125,7 +1120,10 @@ class NothingMovesIfYouAskedItNotToTests(TestCase):
         quiet = self.quiet_block()
         defined = set(re.findall(r'@keyframes\s+([\w-]+)', css))
         self.assertTrue(defined, 'no keyframes at all — has the table stopped moving?')
-        used = re.findall(r'([^{}@]+)\{[^{}]*animation:\s*(?!none)([\w-]+)', css)
+        # Comments stripped first: a selector preceded by a note was being read as
+        # "/* ... */ .heart", which matches nothing and quietly checks nothing.
+        bare = re.sub(r'/\*.*?\*/', ' ', css, flags=re.S)
+        used = re.findall(r'([^{}@]+)\{[^{}]*animation:\s*(?!none)([\w-]+)', bare)
         checked = 0
         for selector, name in used:
             selector = ' '.join(selector.split()).lstrip('} ').strip()
