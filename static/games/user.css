@@ -205,8 +205,23 @@ body.fit .felt { height: 100%; justify-content: space-between; }
    forty-odd nodes for as long as the table is open. It now runs only on the one in the
    middle and the two waiting — three instead of fifteen — and the hand gets its movement
    from the thing it actually needs to say. */
-@keyframes sway { 50% { transform: translateY(-1.6px); } }
-.played .body, .queue .body { animation: sway 3.8s ease-in-out infinite; }
+/* Everybody is doing something. Four small idles, and each figure is given one with a
+   length and a head start of its own, so a line of seven never breathes in time with
+   itself — which is the thing that makes a crowd look like a sprite sheet.
+
+   I had cut this back to three figures for the sake of the frame rate. That was the wrong
+   trade: a table where nothing moves is a table nobody believes in, and these are
+   transform-only animations on a group the compositor can own. The cost is kept down the
+   honest way instead — nothing animates a property that causes layout, the periods are
+   long, and the amplitudes are small enough that the work per frame is almost nothing. */
+@keyframes sway   { 50% { transform: translateY(-1.5px); } }
+@keyframes shift  { 50% { transform: translateY(-1px) rotate(.55deg); } }
+@keyframes settle { 40% { transform: translateY(-1.8px) rotate(-.4deg); } }
+@keyframes rock   { 30% { transform: rotate(.7deg); } 70% { transform: rotate(-.5deg); } }
+.body { animation: sway var(--beat, 4.2s) ease-in-out var(--off, 0s) infinite; }
+.who[data-idle="1"] .body { animation-name: shift; }
+.who[data-idle="2"] .body { animation-name: settle; }
+.who[data-idle="3"] .body { animation-name: rock; }
 
 /* Whoever you can send out puts their hand up. It is the fourth signal that is not
    colour, after the value, the shading and the tap doing nothing — and the one you can
@@ -279,14 +294,26 @@ body.fit .felt { height: 100%; justify-content: space-between; }
 .queue[disabled] { cursor: default; opacity: .55; }
 .queue .who { position: absolute; left: 0; bottom: 0; width: 56px; height: 95px;
               transform-origin: 50% 100%; }
+/* The one standing behind is lighter, the way anything further off is. Without it two
+   figures in the same grey, overlapping, are one shape with two heads. */
+.queue .who:first-child { filter: brightness(1.14) saturate(.85); }
 @keyframes called { 40% { transform: translateY(-8px) scale(1.05); } }
 .queue.calling .who { animation: called .3s ease; }
+
+/* The two leaning in. A degree and a half each, which is nothing and reads as plenty. */
+.line .who[data-courting="left"] { z-index: 2; }
+.line .who[data-courting="left"] .body { animation: none; transform: rotate(2.6deg); }
+.line .who[data-courting="right"] .body { animation: none; transform: rotate(-2.6deg); }
+.line .who[data-courting] { transition: transform .4s ease; }
 
 /* The quietest thing on the table. One element, one slow loop of two properties. */
 .heart { position: absolute; left: 50%; top: 6%; width: 9px; height: 9px;
          margin-left: -17px; pointer-events: none; opacity: 0;
          background: var(--bad); border-radius: 50% 50% 0 0;
-         transform: rotate(-45deg); animation: adore 7s ease-in-out infinite; }
+         transform: rotate(-45deg); animation: adore 7s ease-in-out infinite; z-index: 3; }
+.line .heart { left: auto; right: -10px; top: 2px; margin-left: 0; width: 8px; height: 8px; }
+.line .heart::before, .line .heart::after { width: 8px; height: 8px; }
+.line .heart::before { top: -4px; } .line .heart::after { right: -4px; }
 .heart::before, .heart::after { content: ""; position: absolute; width: 9px; height: 9px;
          background: inherit; border-radius: 50%; }
 .heart::before { top: -4.5px; left: 0; }
@@ -459,7 +486,7 @@ body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .middle { min-wid
    keeps the part that does it. */
 @media (prefers-reduced-motion: reduce) {
   .who, .wash, .clock i, .sw, .sw i, .opp { transition: none; }
-  .played .body, .queue .body { animation: none; }
+  .body { animation: none; }
   .who.leaving, .who.joining, .who.arriving,
   .queue.calling .who, .heart { animation: none; }
   .heart { opacity: .7; transform: rotate(-45deg); }

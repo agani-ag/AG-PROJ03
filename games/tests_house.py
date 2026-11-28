@@ -84,18 +84,22 @@ class ChoosingTests(TestCase):
 class NotObviouslyItTests(TestCase):
     """The tells, and that each of them is covered."""
 
-    def test_think_time_is_a_spread_not_a_number(self):
-        rng = random.Random(7)
-        times = {house.think_seconds(rng) for _ in range(200)}
-        self.assertGreater(len(times), 100, 'the same answer every time is the tell')
-        self.assertGreaterEqual(min(times), house.QUICK[0])
-        self.assertLessEqual(max(times), house.SLOW[1])
+    def test_these_seats_answer_in_ten_seconds(self):
+        """Asked for, and a fair trade: a spread that reached twenty-six seconds meant
+        waiting most of a thirty second turn watching somebody else's bar drain.
 
-    def test_some_turns_are_a_long_think_and_some_are_instant(self):
-        rng = random.Random(11)
-        times = [house.think_seconds(rng) for _ in range(400)]
-        self.assertTrue(any(t <= house.QUICK[1] for t in times), 'never answers quickly')
-        self.assertTrue(any(t >= house.SLOW[0] for t in times), 'never stops to think')
+        What it costs is worth writing down rather than quietly losing. Two tests used to
+        live here, and they asserted the opposite of this one: that the delay was a spread
+        and never the same number twice, because an interval that never varies is the
+        clearest tell there is that nobody is really sitting in that chair. That is still
+        true. It is simply no longer the trade being made, and `house.THINK` is the one
+        number to change if the evenness ever starts to show.
+        """
+        rng = random.Random(7)
+        times = {house.think_seconds(rng) for _ in range(50)}
+        self.assertEqual(times, {house.THINK})
+        self.assertLess(house.THINK, rules.TURN_SECONDS,
+                        'a seat that thinks for longer than a turn lasts never plays')
 
     def test_it_does_not_always_take_the_best_card(self):
         state = table([[card('red', '9'), card('red', '1'), card('red', '5')], [0], [1]],

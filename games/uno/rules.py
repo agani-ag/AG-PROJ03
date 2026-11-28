@@ -29,7 +29,7 @@ DEAL = 7
 UNO_SECONDS = 5
 
 #: A turn, before it is taken for you. Long enough to pick a phone up.
-TURN_SECONDS = 90
+TURN_SECONDS = 30
 
 #: Consecutive turns run out of time before the seat is played for them.
 MISSES_BEFORE_TAKEOVER = 3
@@ -607,6 +607,10 @@ def view(state, seat, opts=None):
         'need_swap': state['need_swap'],
         'drew': state['drew'] if state['turn'] == seat else None,
         'turn_until': state['turn_until'],
+        # Sent rather than known: the page drew its clock against a 90 hard-coded into the
+        # script, so changing the turn length here would have left every bar draining at
+        # the wrong rate with nothing to show for it.
+        'turn_seconds': TURN_SECONDS,
         'winner': state['winner'],
         # The log is NOT here. The table's one sentence is worked out from the state
         # above, and eight lines of history in a payload that goes out every two

@@ -18,11 +18,17 @@ import random
 
 from . import deck, rules
 
-#: How long a turn takes, in seconds. Most are ordinary; one in six is a long think; one in
-#: eight is the instant answer of somebody who had already decided.
-QUICK = (0.4, 1.2)
-USUAL = (2.0, 7.0)
-SLOW = (11.0, 26.0)
+#: How long one of these seats takes to answer, in seconds.
+#:
+#: It used to be a spread — a quick answer one time in eight, a long think one in six,
+#: somewhere in the middle the rest of the time — because an interval that never varies is
+#: the clearest tell there is that nobody is really sitting there. It is a flat ten now,
+#: which was asked for and is a fair trade: twenty-six seconds of somebody else thinking,
+#: on a thirty second turn, is a long time to hold a phone and watch a bar drain.
+#:
+#: If the evenness ever starts to show, a spread of eight to twelve would keep the ten and
+#: lose the metronome, and it is this one number.
+THINK = 10.0
 
 #: How often an ordinary mistake is made, and how often a turn is simply missed.
 MISTAKE = 0.12
@@ -33,15 +39,7 @@ _SYSTEM = random.SystemRandom()
 
 def think_seconds(rng=None):
     """How long before this seat answers. Never a sleep — the caller stores a deadline."""
-    rng = rng or _SYSTEM
-    roll = rng.random()
-    if roll < 0.125:
-        low, high = QUICK
-    elif roll < 0.29:
-        low, high = SLOW
-    else:
-        low, high = USUAL
-    return round(rng.uniform(low, high), 2)
+    return THINK
 
 
 def wanders_off(rng=None):

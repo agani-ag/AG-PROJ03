@@ -123,6 +123,11 @@
     behind:  [[-13, -11], [-11, -13]],
     clasp:   [[22, -40], [22, -40]],
     close:   [[6, 4], [6, 4]],
+    /* The two waiting. Their inner arms come in rather than hanging, so the hands meet
+       between them. The rule about never crossing the chest does not apply to these two:
+       they have their backs turned and there is no value on them to cover. */
+    holdHer: [[-5, -7], [10, 6]],
+    holdHim: [[10, 6], [-6, -8]],
     lean:    [[8, 6], [26, -34]],
     wave:    [[150, 14], [11, 6]],
     hail:    [[150, 14], [150, 14]],
@@ -161,8 +166,8 @@
          with both arms out. They stand quietly, close together. */
       look.her = her;
       look.style = her ? "long" : "crop";
-      look.arms = GESTURE[her ? "lean" : "close"];
-      look.tilt = her ? 4 : -3.5;
+      look.arms = GESTURE[her ? "holdHer" : "holdHim"];
+      look.tilt = her ? 5 : -4;
     }
     var wild = !card.c;
     var key = back ? "n" : wild ? "r" : KEY[card.c];
@@ -525,7 +530,7 @@
     var ends = Date.parse(game.turn_until);
     var tick = function () {
       var left = Math.max(0, ends - Date.now()) / 1000;
-      var share = Math.max(0, Math.min(1, left / 90));
+      var share = Math.max(0, Math.min(1, left / (game.turn_seconds || 30)));
       fill.style.transform = "scaleX(" + share.toFixed(3) + ")";
       bar.classList.toggle("low", share < 0.18);
     };
@@ -652,8 +657,8 @@
       for (var q = 0; q < 2; q += 1) {
         var waiting = who(null, { back: true, her: q === 0 });
         var far = 1 - q;                                  // 0 is the one at the front
-        waiting.style.transform = "translate3d(" + (far * 13) + "px," + (-far * 4) + "px,"
-          + (-far * 14) + "px) rotate(" + (far ? -3 : 2.5) + "deg)";
+        waiting.style.transform = "translate3d(" + (far * 19) + "px," + (-far * 3) + "px,"
+          + (-far * 12) + "px) rotate(" + (far ? -2 : 2) + "deg)";
         waiting.style.zIndex = String(10 - far);
         queue.appendChild(waiting);
       }
@@ -680,6 +685,16 @@
 
      Each index is one physical card of the 108, so no hand holds the same key twice. */
   var lineNodes = {};
+
+  /* Which idle, how long it takes and how far into it they already are — all three off the
+     card, so the red 7 always fidgets the way the red 7 fidgets. */
+  function setIdle(node, index) {
+    var card = CARDS[index];
+    var n = (card.c || "w").charCodeAt(0) * 29 + String(card.v).charCodeAt(0) * 11 + index;
+    node.dataset.idle = String(n % 4);
+    node.style.setProperty("--beat", (3.6 + (n % 7) * 0.45).toFixed(2) + "s");
+    node.style.setProperty("--off", "-" + ((n % 11) * 0.37).toFixed(2) + "s");
+  }
 
   function renderLine(game, mine) {
     var hand = el("hand"), want = game.hand, arrived = [];
@@ -716,6 +731,7 @@
         arrived.push(node);
       }
       var can = mine && game.playable.indexOf(index) !== -1;
+      if (!node.dataset.idle) { setIdle(node, index); }
       node.classList.toggle("on", can);
       node.classList.toggle("off", !can);
       node.classList.toggle("just", index === game.drew);
@@ -732,12 +748,43 @@
     });
 
     fitLine();
+    courting(want, mine);
     joinIn(arrived);
   }
 
   /* How close they stand is worked out from the room there actually is, not fixed in the
      stylesheet: four should stand apart and twelve have to squeeze up. Never so close that
      the value is covered — on this table that is the one thing that must stay whole. */
+  /* ---------- the pair who are not paying attention ----------
+     While the table is waiting on somebody else there is nothing for you to do and nothing
+     for your hand to say, so two of them who happen to be standing next to each other lean
+     together instead. It only ever happens when the turn is NOT yours: the moment you have
+     a decision to make, everybody faces front and the line goes back to being information.
+
+     Which pair is not random. It is the first man standing beside a woman, taken from the
+     order your hand is already in, so it does not jump about between polls. */
+  function courting(hand, mine) {
+    var chosen = -1;
+    if (!mine) {
+      for (var i = 0; i < hand.length - 1; i += 1) {
+        if (looksOf(CARDS[hand[i]]).her !== looksOf(CARDS[hand[i + 1]]).her) {
+          chosen = i;
+          break;
+        }
+      }
+    }
+    hand.forEach(function (index, i) {
+      var node = lineNodes[index];
+      if (!node) { return; }
+      var part = i === chosen ? "left" : i === chosen + 1 && chosen >= 0 ? "right" : "";
+      if (node.dataset.courting === part) { return; }
+      node.dataset.courting = part;
+      var heart = node.querySelector(".heart");
+      if (part === "left" && !heart) { node.appendChild(make("span", "heart")); }
+      if (part !== "left" && heart) { heart.remove(); }
+    });
+  }
+
   /* How wide each of them is, and how close they stand, worked out from the room there
      actually is and how many there are.
 
@@ -748,6 +795,12 @@
      width was a number in the stylesheet. Now the width gives first, down to the point
      where they are still legible, and only then do they close up. */
   var SQUEEZE = 0.34;
+  /* What a thumb needs. Everything but the last of them is partly covered by the next, so
+     the width that matters is not how wide a figure IS but how much of it is left showing
+     — and that is what has to stay thumb-sized. Twelve in one row left about twenty-two
+     pixels each, which is half of what a touch target should be and roughly the width of
+     a pencil. They wrap to a second row now instead. */
+  var TOUCH = 44;
 
   /* How much room the line has, measured from `main` — which the line cannot push wider —
      and not from the line's own box, which it can.
@@ -778,18 +831,25 @@
     var n = kids.length;
     var room = roomForTheLine(hand);
     var ideal = parseFloat(getComputedStyle(hand).getPropertyValue("--ideal")) || 56;
-    /* n of them, each overlapped by the most that is allowed, must still fit the room. */
-    var widest = room / (1 + (n - 1) * (1 - SQUEEZE));
-    /* 34 is where the value stops being legible. Above it the figures narrow to fit;
-       at it they stop narrowing and the line wraps instead. */
-    var w = Math.max(34, Math.min(ideal, widest));
-    var over = n > 1 ? (n * w - room) / (n - 1) : 0;
+
+    /* The size comes first and does not give way: they are as big as this screen and this
+       hand allow, and never so small that the value stops being readable or the figure
+       stops being tappable. */
+    var w = Math.min(ideal, Math.max(TOUCH + 8, room * 0.44));
+    /* Then how many of them can stand in one row while each still shows a thumb's width.
+       Whatever is left over goes on the next row — a hand of cards does the same thing
+       once it gets big, and everybody stays whole and on the screen. */
+    var showing = Math.max(TOUCH, w * (1 - SQUEEZE));
+    var perRow = Math.max(2, Math.floor((room - w) / showing) + 1);
+    var rows = Math.ceil(n / perRow);
+    var inRow = Math.max(1, Math.ceil(n / rows));     // spread evenly rather than 7 and 1
+    var over = inRow > 1 ? (inRow * w - room) / (inRow - 1) : 0;
     over = Math.max(-2, Math.min(w * SQUEEZE, over));
     var tall = w * 118 / 64;                      // the drawing's own proportions
     kids.forEach(function (k, i) {
       k.style.width = w.toFixed(1) + "px";
       k.style.height = tall.toFixed(1) + "px";
-      k.style.marginLeft = i ? (-over).toFixed(1) + "px" : "0px";
+      k.style.marginLeft = i % inRow ? (-over).toFixed(1) + "px" : "0px";
     });
   }
   window.addEventListener("resize", fitLine);

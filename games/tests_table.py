@@ -23,7 +23,17 @@ from core.models import Member
 
 from games import auth, service
 from games.models import Game, Move, Player, Room, Seat
-from games.uno import deck, rules
+from games.uno import deck, house, rules
+
+
+#: How far to move the clock between passes when playing a round out in a test.
+#:
+#: Longer than one of these seats takes to answer and shorter than a turn lasts, so each
+#: pass gives somebody their go. Hard-coded at 40 seconds it was fine against a 90 second
+#: turn and silently wrong against a 30 second one: every turn expired before anybody was
+#: asked to play it, and the round simply stopped. Taken from the two constants it cannot
+#: fall out of step with them again.
+_STEP = int(house.THINK) + 2
 
 
 def member(name='Anand', email='anand@example.com', password='swan7tide'):
@@ -408,7 +418,7 @@ class TheServerPlayingTests(TestCase):
         now = timezone.now()
         game = self.game
         for step in range(400):
-            game = service.catch_up(game, now + timedelta(seconds=step * 30), Steady(step))
+            game = service.catch_up(game, now + timedelta(seconds=step * _STEP), Steady(step))
             game.refresh_from_db()
             if game.state['phase'] != 'playing':
                 break
@@ -422,7 +432,7 @@ class TheServerPlayingTests(TestCase):
         now = timezone.now()
         game = self.game
         for step in range(400):
-            game = service.catch_up(game, now + timedelta(seconds=step * 30), Steady(step))
+            game = service.catch_up(game, now + timedelta(seconds=step * _STEP), Steady(step))
             game.refresh_from_db()
             if game.state['phase'] != 'playing':
                 break
@@ -506,7 +516,7 @@ class WhenARoundEndsTests(TestCase):
         now = timezone.now()
         game = self.game
         for step in range(500):
-            game = service.catch_up(game, now + timedelta(seconds=step * 40), Steady(step))
+            game = service.catch_up(game, now + timedelta(seconds=step * _STEP), Steady(step))
             game.refresh_from_db()
             if game.state['phase'] != 'playing':
                 break
