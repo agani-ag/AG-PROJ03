@@ -267,7 +267,11 @@
       /* The right arm of anybody with no gesture of their own is tagged, so the
          stylesheet can raise it when they are playable. It is a rotation on one group:
          no redraw, nothing recomputed, and the browser can do it on the compositor. */
-      var arm = svgEl("g", !MEANS[card.v] && x === 1 ? { "class": "armR" } : {});
+      /* Both arms are named. The left one is where the idling happens; the right is
+         kept for the one thing it has to say — that you can send this one out — so the
+         two never fight over the same transform. */
+      var arm = svgEl("g", { "class": x === 1
+        ? (MEANS[card.v] ? "armR busy" : "armR") : "armL" });
       var limb = function (x1, y1, x2, y2, width, colour, edge) {
         var d = "M" + x1.toFixed(1) + "," + y1.toFixed(1)
               + " L" + x2.toFixed(1) + "," + y2.toFixed(1);
@@ -312,8 +316,13 @@
        standing in the same place. */
     part("M28.5,23 L35.5,23 L35.5,31 Q32,33 28.5,31 Z", skin);
     part("M28.5,23 L35.5,23 L35.5,27 Q32,29.5 28.5,27 Z", "rgba(0,0,0,.17)");
+    /* The head hangs off two groups, not one: the outer is free for an animation to
+       turn, the inner holds the lean this particular person stands with. One transform
+       each, so neither has to know about the other. */
+    var neck = svgEl("g", { "class": "head" });
     var head = svgEl("g", { transform: "rotate(" + look.tilt.toFixed(1) + " 32 28)" });
-    body.appendChild(head);
+    neck.appendChild(head);
+    body.appendChild(neck);
     /* From here down, `body` IS the head group: everything still to be drawn belongs to
        the head, and redirecting the one name is less error-prone than remembering to use
        the other one at twelve separate call sites. The group is already in the DOM, so
@@ -662,7 +671,13 @@
         waiting.style.zIndex = String(10 - far);
         queue.appendChild(waiting);
       }
-      queue.appendChild(make("span", "heart"));
+      /* Three of them, on different clocks, so they come up one at a time. */
+      for (var h = 0; h < 3; h += 1) {
+        var heart = make("span", "heart");
+        heart.style.setProperty("--off", (h * 2.3).toFixed(1) + "s");
+        heart.style.setProperty("--lean", (h - 1) * 11 + "px");
+        queue.appendChild(heart);
+      }
 
       /* Just the one. Two faint figures behind them was the two face-down cards the pile
          used to show, carried over without being looked at: at that size and that opacity
@@ -692,8 +707,8 @@
     var card = CARDS[index];
     var n = (card.c || "w").charCodeAt(0) * 29 + String(card.v).charCodeAt(0) * 11 + index;
     node.dataset.idle = String(n % 4);
-    node.style.setProperty("--beat", (3.6 + (n % 7) * 0.45).toFixed(2) + "s");
-    node.style.setProperty("--off", "-" + ((n % 11) * 0.37).toFixed(2) + "s");
+    node.style.setProperty("--beat", (2.3 + (n % 7) * 0.31).toFixed(2) + "s");
+    node.style.setProperty("--off", "-" + ((n % 13) * 0.29).toFixed(2) + "s");
   }
 
   function renderLine(game, mine) {
@@ -826,7 +841,11 @@
   }
 
   function fitLine() {
-    var hand = el("hand"), kids = [].slice.call(hand.children);
+    /* Somebody already on their way out is not standing in the line and must not be
+       counted into it, or the others are laid out as if there were one more of them. */
+    var hand = el("hand"), kids = [].slice.call(hand.children).filter(function (k) {
+      return !k.classList.contains("leaving");
+    });
     if (!kids.length) { return; }
     var n = kids.length;
     var room = roomForTheLine(hand);
@@ -874,15 +893,37 @@
      changed by the time this runs, so it plays over the top of the new state rather than
      holding it up — the game is never waiting on an animation. */
   function stepOut(node) {
-    var move = travel(node, el("disc"));
-    if (!move) { node.parentNode.removeChild(node); return; }
+    /* Pinned to exactly where it stood, BEFORE anything else moves — and pinned to the
+       table, not to the line.
+
+       Two versions of this were wrong first, and both were caught by tracking the figure
+       frame by frame rather than by looking at a still. Left in the line, it was shoved to
+       the end of the row as the others were put back in order, so it jumped slots and then
+       rose. Pinned inside the line, it stopped jumping sideways but still dropped 132
+       pixels before rising — because seven of them is two rows and six is one, so the
+       LINE lost a row and moved down, carrying it along.
+
+       So it leaves the line altogether and goes onto the table, which does not move, at
+       the place it occupied: the line's offset within the table plus its own offset
+       within the line. Both are layout positions with no transform in them, so the
+       transform it was standing with is kept exactly as it was. */
+    var hand = node.parentNode, table = hand.closest(".felt") || hand.parentNode;
+    var lineBox = hand.getBoundingClientRect(), tableBox = table.getBoundingClientRect();
+    var left = lineBox.left - tableBox.left + node.offsetLeft;
+    var top = lineBox.top - tableBox.top + node.offsetTop;
+    table.appendChild(node);
+    node.style.position = "absolute";
+    node.style.left = left.toFixed(1) + "px";
+    node.style.top = top.toFixed(1) + "px";
+    node.style.marginLeft = "0px";
+    node.style.zIndex = "6";
     node.classList.remove("on", "off", "just");
-    node.style.setProperty("--from", node.style.transform);
-    /* The top of the jump: half way there and well above the line. */
-    node.style.setProperty("--mid", "translate(" + (move.x / 2).toFixed(0) + "px,"
-      + (move.y / 2 - 46).toFixed(0) + "px) scale(1.1)");
-    node.style.setProperty("--to", "translate(" + move.x.toFixed(0) + "px,"
-      + move.y.toFixed(0) + "px) scale(1.16)");
+    var where = node.style.transform || "none";
+    node.style.setProperty("--from", where);
+    /* Prepended rather than appended: put after a rotateY it would travel along the
+       figure's own tilted axis and drift sideways on the way up. */
+    node.style.setProperty("--up", "translateY(-66px) scale(1.08) "
+      + (where === "none" ? "" : where));
     node.classList.add("leaving");
     node.addEventListener("animationend", function () {
       if (node.parentNode) { node.parentNode.removeChild(node); }

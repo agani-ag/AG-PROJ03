@@ -1134,6 +1134,11 @@ class NothingMovesIfYouAskedItNotToTests(TestCase):
         # "/* ... */ .heart", which matches nothing and quietly checks nothing.
         bare = re.sub(r'/\*.*?\*/', ' ', css, flags=re.S)
         used = re.findall(r'([^{}@]+)\{[^{}]*animation:\s*(?!none)([\w-]+)', bare)
+        # A rule switching off everything inside a figure covers its parts without having
+        # to name them, which is the only version of this that cannot rot: the list grew
+        # from four selectors to thirteen in one sitting, and the fourteenth would have
+        # been forgotten.
+        blanket = '.who *' in quiet and '.heart' in quiet
         checked = 0
         for selector, name in used:
             selector = ' '.join(selector.split()).lstrip('} ').strip()
@@ -1141,8 +1146,11 @@ class NothingMovesIfYouAskedItNotToTests(TestCase):
                 continue
             checked += 1
             with self.subTest(animation=name, selector=selector):
-                self.assertIn(selector, quiet,
-                              f'{selector} runs "{name}" and is not switched off')
+                covered = selector in quiet or (
+                    blanket and any(part in selector
+                                    for part in ('.who', '.body', '.heart')))
+                self.assertTrue(covered,
+                                f'{selector} runs "{name}" and is not switched off')
         self.assertGreaterEqual(checked, 4, 'found suspiciously few animations to check')
 
     def test_the_table_goes_flat_as_well_as_still(self):

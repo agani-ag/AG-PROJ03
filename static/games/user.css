@@ -205,30 +205,72 @@ body.fit .felt { height: 100%; justify-content: space-between; }
    forty-odd nodes for as long as the table is open. It now runs only on the one in the
    middle and the two waiting — three instead of fifteen — and the hand gets its movement
    from the thing it actually needs to say. */
-/* Everybody is doing something. Four small idles, and each figure is given one with a
-   length and a head start of its own, so a line of seven never breathes in time with
-   itself — which is the thing that makes a crowd look like a sprite sheet.
+/* ---------- people moving ----------
+   The first attempt at this shifted each figure's whole body by a pixel and a half. On a
+   phone that is nothing: a drawing that slides very slightly is still a drawing, and the
+   table read as a row of stickers that happened to be breathing.
 
-   I had cut this back to three figures for the sake of the frame rate. That was the wrong
-   trade: a table where nothing moves is a table nobody believes in, and these are
-   transform-only animations on a group the compositor can own. The cost is kept down the
-   honest way instead — nothing animates a property that causes layout, the periods are
-   long, and the amplitudes are small enough that the work per frame is almost nothing. */
-@keyframes sway   { 50% { transform: translateY(-1.5px); } }
-@keyframes shift  { 50% { transform: translateY(-1px) rotate(.55deg); } }
-@keyframes settle { 40% { transform: translateY(-1.8px) rotate(-.4deg); } }
-@keyframes rock   { 30% { transform: rotate(.7deg); } 70% { transform: rotate(-.5deg); } }
-.body { animation: sway var(--beat, 4.2s) ease-in-out var(--off, 0s) infinite; }
-.who[data-idle="1"] .body { animation-name: shift; }
-.who[data-idle="2"] .body { animation-name: settle; }
-.who[data-idle="3"] .body { animation-name: rock; }
+   What makes a figure look alive is its PARTS moving against each other — an arm swinging
+   while the shoulders stay put, a head turning while the body does not. So the arms and
+   the head are their own groups now, and each one turns about the joint it hangs from.
+
+   Every part is given its own length and head start, drawn off the card, so nothing on
+   the table is ever in step with anything else. That is most of the work: a crowd moving
+   together is a sprite sheet, and a crowd moving separately is a crowd. */
+.who .armL, .who .armR, .who .head {
+  transform-box: view-box;
+  transition: transform .3s cubic-bezier(.22,.7,.3,1);
+}
+.who .armL { transform-origin: 21.6px 33.5px; }
+.who .armR { transform-origin: 42.4px 33.5px; }
+.who .head { transform-origin: 32px 29px; }
+
+/* These were too slow and too shy to count. One of them held perfectly still for
+   sixty-two per cent of a twelve second cycle and then flicked — which is about two
+   seconds of movement in every twelve, and reads as a drawing that occasionally glitches
+   rather than as somebody standing there. Sampling sixty frames of it caught one single
+   position and called the arms motionless, which they very nearly were.
+
+   Everything now moves the whole way through its cycle, the cycles are two to four
+   seconds rather than eight to twelve, and the amplitudes are large enough to see on a
+   phone held at arm's length. */
+@keyframes weight { 0%, 100% { transform: none; }
+                    50%      { transform: translateY(-2.6px) rotate(.8deg); } }
+@keyframes swing  { 0%, 100% { transform: rotate(-11deg); }
+                    50%      { transform: rotate(17deg); } }
+@keyframes stir   { 0%, 100% { transform: rotate(-4deg); }
+                    35%      { transform: rotate(-22deg); }
+                    70%      { transform: rotate(9deg); } }
+@keyframes glance { 0%, 100% { transform: rotate(-1deg); }
+                    30%      { transform: rotate(-9deg) translateX(-1.4px); }
+                    68%      { transform: rotate(8deg) translateX(1.4px); } }
+@keyframes nod    { 0%, 100% { transform: rotate(-1deg); }
+                    35%      { transform: rotate(7deg) translateY(1.6px); }
+                    70%      { transform: rotate(-3deg); } }
+
+/* Everybody shifts their weight and swings an arm; half of them also move their head.
+   Each on its own clock, so no two of them are ever in step. */
+.body { animation: weight var(--beat, 3s) ease-in-out var(--off, 0s) infinite; }
+.who .armL { animation: swing calc(var(--beat, 3s) * 1.15)
+             ease-in-out var(--off, 0s) infinite; }
+.who[data-idle="2"] .armL, .who[data-idle="3"] .armL { animation-name: stir; }
+.who[data-idle="1"] .head { animation: glance calc(var(--beat, 3s) * 1.45)
+                            ease-in-out var(--off, 0s) infinite; }
+.who[data-idle="3"] .head { animation: nod calc(var(--beat, 3s) * 1.3)
+                            ease-in-out var(--off, 0s) infinite; }
+
+/* The one in the middle is on their own, waiting for whoever comes next, so they call
+   somebody over. It is the same arm the hand uses to say "you can send me out", which is
+   the right borrowing: both of them mean come on. */
+@keyframes beckon { 0%, 55%, 100% { transform: rotate(-112deg); }
+                    70%           { transform: rotate(-142deg); }
+                    85%           { transform: rotate(-104deg); } }
+.played .who .armR:not(.busy) { animation: beckon 2.6s ease-in-out infinite; }
 
 /* Whoever you can send out puts their hand up. It is the fourth signal that is not
    colour, after the value, the shading and the tap doing nothing — and the one you can
    read across the room. One rotation on one group; no redraw. */
-.who .armR { transform-box: view-box; transform-origin: 42.4px 33.5px;
-             transition: transform .3s cubic-bezier(.22,.7,.3,1); }
-.line .who.on .armR { transform: rotate(-144deg); }
+.line .who.on .armR { animation: none; transform: rotate(-144deg); }
 
 /* ---------- the table ----------
    One perspective for the whole felt. The floor is tilted away from you and everybody on
@@ -300,6 +342,24 @@ body.fit .felt { height: 100%; justify-content: space-between; }
 @keyframes called { 40% { transform: translateY(-8px) scale(1.05); } }
 .queue.calling .who { animation: called .3s ease; }
 
+/* ---------- the two who are waiting ----------
+   They dance. Not much of one — a step each way and their arms up — but it is a dance,
+   and it is the only part of this table that is nobody's turn and nobody's information.
+   They are drawn with their backs turned and in grey, so it gives away nothing about what
+   the deck is about to hand anybody. */
+@keyframes stepLeft  { 0%, 100% { transform: translateX(0) rotate(-2deg); }
+                       50%      { transform: translateX(3.5px) rotate(3deg); } }
+@keyframes stepRight { 0%, 100% { transform: translateX(0) rotate(2deg); }
+                       50%      { transform: translateX(-3.5px) rotate(-3deg); } }
+@keyframes armUpL    { 0%, 100% { transform: rotate(-18deg); }
+                       50%      { transform: rotate(-54deg); } }
+@keyframes armUpR    { 0%, 100% { transform: rotate(16deg); }
+                       50%      { transform: rotate(50deg); } }
+.queue .who:first-child .body { animation: stepLeft 2.4s ease-in-out infinite; }
+.queue .who:last-of-type .body { animation: stepRight 2.4s ease-in-out infinite; }
+.queue .who:first-child .armR { animation: armUpR 2.4s ease-in-out infinite; }
+.queue .who:last-of-type .armL { animation: armUpL 2.4s ease-in-out infinite; }
+
 /* The two leaning in. A degree and a half each, which is nothing and reads as plenty. */
 .line .who[data-courting="left"] { z-index: 2; }
 .line .who[data-courting="left"] .body { animation: none; transform: rotate(2.6deg); }
@@ -310,7 +370,9 @@ body.fit .felt { height: 100%; justify-content: space-between; }
 .heart { position: absolute; left: 50%; top: 6%; width: 9px; height: 9px;
          margin-left: -17px; pointer-events: none; opacity: 0;
          background: var(--bad); border-radius: 50% 50% 0 0;
-         transform: rotate(-45deg); animation: adore 7s ease-in-out infinite; z-index: 3; }
+         transform: rotate(-45deg); z-index: 3;
+         animation: adore 7s ease-in-out var(--off, 0s) infinite; }
+.queue .heart { margin-left: calc(-17px + var(--lean, 0px)); }
 .line .heart { left: auto; right: -10px; top: 2px; margin-left: 0; width: 8px; height: 8px; }
 .line .heart::before, .line .heart::after { width: 8px; height: 8px; }
 .line .heart::before { top: -4px; } .line .heart::after { right: -4px; }
@@ -319,9 +381,9 @@ body.fit .felt { height: 100%; justify-content: space-between; }
 .heart::before { top: -4.5px; left: 0; }
 .heart::after { top: 0; right: -4.5px; }
 @keyframes adore {
-  0%, 62%, 100% { opacity: 0; transform: rotate(-45deg) translate(0, 0) scale(.6); }
-  72%           { opacity: .85; transform: rotate(-45deg) translate(0, 0) scale(1); }
-  92%           { opacity: 0; transform: rotate(-45deg) translate(5px, -5px) scale(.9); }
+  0%, 58%, 100% { opacity: 0; transform: rotate(-45deg) translate(0, 0) scale(.5); }
+  70%           { opacity: .9; transform: rotate(-45deg) translate(2px, -2px) scale(1); }
+  96%           { opacity: 0; transform: rotate(-45deg) translate(9px, -9px) scale(.85); }
 }
 
 /* The turn clock: a hairline that drains, under the table where your eyes already are. No
@@ -397,14 +459,17 @@ body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .middle { min-wid
 }
 #table.sending .said { opacity: .55; }
 
-/* Sent out: they jump, and land in the middle. The arc is the whole difference between
-   somebody being moved and somebody going. */
+/* Sent out: straight up from exactly where they were standing, and gone. It used to be
+   an arc across to the middle, which meant working out where the middle was and flying
+   them over the top of everybody else — and the one in the middle has already changed by
+   then, so they were landing on somebody who was not there. Rising in place says the same
+   thing, needs no measurement, and never crosses anything. */
 @keyframes stepOut {
   from { transform: var(--from); opacity: 1; }
-  55%  { transform: var(--mid); opacity: 1; }
-  to   { transform: var(--to); opacity: 0; }
+  40%  { opacity: 1; }
+  to   { transform: var(--up); opacity: 0; }
 }
-.who.leaving { animation: stepOut .46s cubic-bezier(.3,0,.5,1) forwards;
+.who.leaving { animation: stepOut .52s cubic-bezier(.3,0,.45,1) forwards;
                pointer-events: none; }
 @keyframes joinIn { from { transform: var(--from); opacity: 0; }
                     60% { opacity: 1; }
@@ -485,12 +550,12 @@ body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .middle { min-wid
    movement makes them unwell; leaving the perspective on and removing only the animation
    keeps the part that does it. */
 @media (prefers-reduced-motion: reduce) {
-  .who, .wash, .clock i, .sw, .sw i, .opp { transition: none; }
-  .body { animation: none; }
-  .who.leaving, .who.joining, .who.arriving,
-  .queue.calling .who, .heart { animation: none; }
+  .wash, .clock i, .sw, .sw i, .opp { transition: none; }
+  /* Everything inside a figure, whatever it is and whenever it was added: the arms, the
+     head, the body, the hearts — and the tenth animation somebody adds next year without
+     reading this far. A list of selectors here is a list that rots; a blanket is not. */
+  .who, .who *, .heart { animation: none !important; transition: none !important; }
   .heart { opacity: .7; transform: rotate(-45deg); }
-  .who .armR { transition: none; }
   .felt { perspective: none; }
   .floor { display: none; }
 }
