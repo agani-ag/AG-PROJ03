@@ -1142,3 +1142,61 @@ class NothingMovesIfYouAskedItNotToTests(TestCase):
         quiet = self.quiet_block()
         self.assertRegex(quiet, r'\.felt\s*\{[^}]*perspective:\s*none')
         self.assertRegex(quiet, r'\.floor\s*\{[^}]*display:\s*none')
+
+class TheFirstScreenTests(TestCase):
+    """The page somebody opens Games on.
+
+    Its one job is to get you to a table, and for a while it did not do that: the four
+    rule switches and the target selector pushed "Make a table" to 878 pixels down an 844
+    pixel screen — below the fold and behind the navigation bar. Somebody arriving for the
+    first time saw a code box for a code they had not been given, four arguments about
+    rules they had not agreed to play yet, and no visible way to start a game.
+
+    The rules are behind a disclosure now. That introduces a coupling worth a test: the
+    view builds the options FROM THE POST ALONE, so a default only survives because the
+    control carrying it is still submitted while hidden. Take `checked` off that one
+    switch, or move the controls somewhere a form does not reach, and every new table
+    silently changes how it plays.
+    """
+
+    def setUp(self):
+        self.player = player()
+        sign_in(self.client)
+
+    def submitted_by_default(self, html):
+        """What a browser would send if nobody touched anything: checked boxes, and the
+        checked radio of each group. An unchecked box sends nothing at all."""
+        form = html[html.index("action=\"/games/new\""):]
+        form = form[:form.index('</form>')]
+        sent = {}
+        for tag in re.findall(r'<input[^>]*>', form):
+            name = re.search(r'name="([^"]+)"', tag)
+            if not name or 'checked' not in tag:
+                continue
+            value = re.search(r'value="([^"]*)"', tag)
+            sent[name.group(1)] = value.group(1) if value else 'on'
+        return sent
+
+    def test_the_rules_are_folded_away_so_the_button_is_not(self):
+        page = self.client.get(reverse('games_home')).content.decode()
+        start = page.index('action="/games/new"')
+        form = page[start:page.index('</form>', start)]
+        self.assertIn('<details>', form,
+                      'the switches are loose on the page again, which buries the button')
+        self.assertLess(form.index('<details>'), form.index('name="stacking"'),
+                        'the switches are not actually inside the disclosure')
+
+    def test_a_table_made_without_opening_them_plays_by_the_defaults(self):
+        """The whole point of a default: you never see it and it is still right."""
+        page = self.client.get(reverse('games_home')).content.decode()
+        sent = self.submitted_by_default(page)
+        self.assertIn('draw_until', sent,
+                      'nothing would carry draw-until, so every new table would turn it off')
+        reply = self.client.post(reverse('games_new'), sent)
+        self.assertEqual(reply.status_code, 302)
+        room = Room.objects.order_by('-id').first()
+        for name, wanted in rules.DEFAULTS.items():
+            with self.subTest(rule=name):
+                self.assertEqual(room.options.get(name), wanted,
+                                 f'a table made without touching anything has {name} wrong')
+        self.assertEqual(room.target, 0)

@@ -33,33 +33,50 @@ Joining sits above making, because being read a code is much the commoner of the
     <b>Start a table</b>
     <p class="tiny">UNO, two to six playing. You get a code to share.</p>
 
-    <div>
-        <label class="tg"><input type="checkbox" name="stacking">
-            <span class="grow"><b style="font-size:14px">Stacking</b>
-                <span class="tiny">+2 on +2, +4 on +4</span></span>
-            <span class="sw"><i></i></span></label>
-        <label class="tg"><input type="checkbox" name="draw_until" checked>
-            <span class="grow"><b style="font-size:14px">Draw until you can play</b>
-                <span class="tiny">On. Off is the printed rule — one card, and your turn is over</span></span>
-            <span class="sw"><i></i></span></label>
-        <label class="tg"><input type="checkbox" name="seven_zero">
-            <span class="grow"><b style="font-size:14px">7 and 0 swap hands</b>
-                <span class="tiny">7 trades, 0 passes every hand round</span></span>
-            <span class="sw"><i></i></span></label>
-        <label class="tg"><input type="checkbox" name="free_wild_four">
-            <span class="grow"><b style="font-size:14px">Wild +4 any time</b>
-                <span class="tiny">Off, only when you hold nothing of that colour</span></span>
-            <span class="sw"><i></i></span></label>
-    </div>
+    {% comment %}
+    The four arguments and the target live behind this, and the reason is that the button
+    underneath used to sit at 878 pixels down an 844 pixel screen: entirely below the
+    fold, behind the navigation bar. Somebody opening Games for the first time got a code
+    box, four switches about rules they have not agreed to play yet, and no visible way to
+    start a game at all.
 
-    <span class="sub">Play to</span>
-    <div class="seg">
-        <label><input type="radio" name="target" value="0" checked><span>No target</span></label>
-        <label><input type="radio" name="target" value="200"><span>200</span></label>
-        <label><input type="radio" name="target" value="500"><span>500</span></label>
-    </div>
-    <p class="tiny">No target just keeps playing — the score carries between rounds.</p>
+    Nothing is lost by closing it. A closed <details> still submits the controls inside it,
+    so the defaults hold if it is never opened — and the same four can be changed again in
+    the lobby, with everybody looking, before the first card is dealt. That is the better
+    moment to argue about stacking anyway.
+    {% endcomment %}
+    <details>
+        <summary class="sub" style="cursor:pointer">Table rules</summary>
+        <div style="margin-top:10px">
+            <label class="tg"><input type="checkbox" name="stacking">
+                <span class="grow"><b style="font-size:14px">Stacking</b>
+                    <span class="tiny">+2 on +2, +4 on +4</span></span>
+                <span class="sw"><i></i></span></label>
+            <label class="tg"><input type="checkbox" name="draw_until" checked>
+                <span class="grow"><b style="font-size:14px">Draw until you can play</b>
+                    <span class="tiny">On. Off is the printed rule — one card, and your turn is over</span></span>
+                <span class="sw"><i></i></span></label>
+            <label class="tg"><input type="checkbox" name="seven_zero">
+                <span class="grow"><b style="font-size:14px">7 and 0 swap hands</b>
+                    <span class="tiny">7 trades, 0 passes every hand round</span></span>
+                <span class="sw"><i></i></span></label>
+            <label class="tg"><input type="checkbox" name="free_wild_four">
+                <span class="grow"><b style="font-size:14px">Wild +4 any time</b>
+                    <span class="tiny">Off, only when you hold nothing of that colour</span></span>
+                <span class="sw"><i></i></span></label>
+
+            <span class="sub" style="display:block;margin:12px 0 7px">Play to</span>
+            <div class="seg">
+                <label><input type="radio" name="target" value="0" checked><span>No target</span></label>
+                <label><input type="radio" name="target" value="200"><span>200</span></label>
+                <label><input type="radio" name="target" value="500"><span>500</span></label>
+            </div>
+            <p class="tiny" style="margin-top:7px">No target just keeps playing — the score
+                carries between rounds.</p>
+        </div>
+    </details>
 
     <button class="btn" type="submit">Make a table</button>
 </form>
+
 {% endblock %}

@@ -43,6 +43,10 @@ are on `data-*` rather than built in JavaScript.
     </form>
     <p class="tiny center">Two at the table is a game. Six is the most.</p>
 
+    {% comment %}Which rules are in force, next to where they are changed rather than
+    stranded at the bottom of the screen under the button that ends the game.{% endcomment %}
+    <p class="tiny center" id="lobby-rules"></p>
+
     <details class="card">
       <summary class="sub" style="cursor:pointer">Table rules</summary>
       <form method="POST" action="{% url 'games_seat' room.code %}" class="stack"
@@ -68,8 +72,18 @@ are on `data-*` rather than built in JavaScript.
       </form>
     </details>
 
-    <form method="POST" action="{% url 'games_seat' room.code %}">{% csrf_token %}
-      <button class="btn ghost" type="submit" name="what" value="end">Close this table</button>
+    {% comment %}
+    Ending the table is not the same kind of act as adding somebody to it, and it was
+    wearing the same clothes: two full-width ghost buttons, one under the other, one of
+    which quietly ends the game for everybody at it. A mis-tap there costs other people
+    their round.
+
+    So it is a quiet link, which is exactly what the same action already is once the cards
+    are out — the two screens now agree about how dangerous it is.
+    {% endcomment %}
+    <form method="POST" action="{% url 'games_seat' room.code %}" class="center">
+      {% csrf_token %}
+      <button class="link-ish" type="submit" name="what" value="end">Close this table</button>
     </form>
     {% else %}
     <div class="card center"><b>Waiting for {{ room.host.name }}</b>
@@ -78,8 +92,6 @@ are on `data-*` rather than built in JavaScript.
       <button class="btn ghost" type="submit" name="what" value="leave">Leave this table</button>
     </form>
     {% endif %}
-
-    <p class="tiny center" id="lobby-rules"></p>
   </div>
 
 {% comment %}
