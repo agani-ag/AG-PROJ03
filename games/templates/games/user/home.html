@@ -9,7 +9,7 @@
     <a class="item" href="{% url 'games_room' room.code %}">
         <span class="av{% if room.phase != 'playing' %} dim{% endif %}">{{ room.code|slice:":2" }}</span>
         <div class="grow"><b>Table {{ room.code }}</b>
-            <div class="sub">{{ room.get_phase_display }} · {{ room.seats.count }} playing</div></div>
+            <div class="sub">{{ room.game_name }} · {{ room.get_phase_display }} · {{ room.seats.count }} playing</div></div>
         <svg class="ic" style="color:var(--faint)"><use href="#g-right"/></svg>
     </a>
     {% endfor %}
@@ -28,10 +28,21 @@ Joining sits above making, because being read a code is much the commoner of the
     <button class="btn ghost" type="submit">Sit down</button>
 </form>
 
-<form method="POST" action="{% url 'games_new' %}" class="card stack">
+<form method="POST" action="{% url 'games_new' %}" class="card stack newtable">
     {% csrf_token %}
     <b>Start a table</b>
-    <p class="tiny">UNO, two to six playing. You get a code to share.</p>
+    {% comment %}
+    Which game, as the first choice and one row high, because it decides what every other
+    control on this card means. Each game's rules sit in their own block under it and only
+    the chosen one shows. The other is hidden, not removed: a hidden control is still
+    submitted, which is harmless because the view reads only the chosen game's names — and
+    a browser too old to hide it simply shows both.
+    {% endcomment %}
+    <div class="seg" role="radiogroup" aria-label="Which game">
+        <label><input type="radio" name="game" value="uno" checked><span>UNO</span></label>
+        <label><input type="radio" name="game" value="snakes"><span>Snakes &amp; Ladders</span></label>
+    </div>
+    <p class="tiny">Two to six playing. You get a code to share.</p>
 
     {% comment %}
     The four arguments and the target live behind this, and the reason is that the button
@@ -45,6 +56,7 @@ Joining sits above making, because being read a code is much the commoner of the
     the lobby, with everybody looking, before the first card is dealt. That is the better
     moment to argue about stacking anyway.
     {% endcomment %}
+    <div class="for-uno">
     <details>
         <summary class="sub" style="cursor:pointer">Table rules</summary>
         <div style="margin-top:10px">
@@ -75,6 +87,34 @@ Joining sits above making, because being read a code is much the commoner of the
                 carries between rounds.</p>
         </div>
     </details>
+    </div>
+
+    <div class="for-snakes">
+    <details>
+        <summary class="sub" style="cursor:pointer">Board rules</summary>
+        <div style="margin-top:10px">
+            <label class="tg"><input type="checkbox" name="six_again" checked>
+                <span class="grow"><b style="font-size:14px">A six rolls again</b>
+                    <span class="tiny">On. Three in a row and the turn passes anyway</span></span>
+                <span class="sw"><i></i></span></label>
+            <label class="tg"><input type="checkbox" name="exact_finish" checked>
+                <span class="grow"><b style="font-size:14px">Land exactly on 100</b>
+                    <span class="tiny">On. Roll past it and you bounce back the difference</span></span>
+                <span class="sw"><i></i></span></label>
+            <label class="tg"><input type="checkbox" name="six_to_start">
+                <span class="grow"><b style="font-size:14px">A six to start</b>
+                    <span class="tiny">Nobody steps onto the board until they roll one</span></span>
+                <span class="sw"><i></i></span></label>
+
+            <span class="sub" style="display:block;margin:12px 0 7px">Play to</span>
+            <div class="seg">
+                <label><input type="radio" name="snakes_target" value="0" checked><span>One board</span></label>
+                <label><input type="radio" name="snakes_target" value="3"><span>3 wins</span></label>
+                <label><input type="radio" name="snakes_target" value="5"><span>5 wins</span></label>
+            </div>
+        </div>
+    </details>
+    </div>
 
     <button class="btn" type="submit">Make a table</button>
 </form>

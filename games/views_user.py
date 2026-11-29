@@ -20,9 +20,16 @@ from django.views.decorators.http import require_POST
 
 from core import auth as hub
 
-from . import auth, service
+from . import auth, registry, service
 from .models import Game, Room
-from .uno import deck, rules
+from .uno import deck
+
+#: Each game's table is its own page; everything around it — the shell, the theme, the
+#: navigation — is shared. A game without an entry here would have nowhere to be shown.
+TABLE_TEMPLATES = {
+    'uno': 'games/user/room.html',
+    'snakes': 'games/user/room_snakes.html',
+}
 
 
 def _no_store(response):
@@ -76,8 +83,10 @@ def join(request):
 @never_cache
 def home(request):
     """Your tables, and the two ways to get to one."""
-    rooms = (Room.objects.filter(seats__player=request.player)
-             .exclude(phase=Room.Phase.CLOSED).distinct()[:10])
+    rooms = list(Room.objects.filter(seats__player=request.player)
+                 .exclude(phase=Room.Phase.CLOSED).distinct()[:10])
+    for room in rooms:
+        room.game_name = registry.of(room).NAME
     return _no_store(render(request, 'games/user/home.html', {
         **_context(request, 'home'),
         'rooms': rooms,
@@ -88,13 +97,17 @@ def home(request):
 @auth.player_required
 @require_POST
 def new_room(request):
-    """A table, with the toggles chosen there and then."""
-    options = {name: bool(request.POST.get(name)) for name in rules.DEFAULTS}
+    """A table of whichever game was picked, with its toggles chosen there and then."""
+    g = registry.of(request.POST.get('game'))
+    # Every game's switches are in the form, because they sit side by side in it; only the
+    # chosen game's are read, so a switch that belongs to the other one cannot leak in.
+    options = {name: bool(request.POST.get(name)) for name in g.DEFAULTS}
     try:
-        target = int(request.POST.get('target') or 0)
+        target = int(request.POST.get(g.KEY + '_target') or request.POST.get('target') or 0)
     except ValueError:
         target = 0
-    room = service.make_room(request.player, options, 0 if target not in (200, 500) else target)
+    room = service.make_room(request.player, options, target if target in g.TARGETS else 0,
+                             game_key=g.KEY)
     return redirect('games_room', code=room.code)
 
 
@@ -131,17 +144,24 @@ def room(request, code):
     if game and game.is_live:
         game = service.catch_up(game)
     payload = service.table(room, game, seat)
-    return _no_store(render(request, 'games/user/room.html', {
+    g = registry.of(room)
+    context = {
         **_context(request, 'home'),
         'room': room, 'seat': seat, 'game': game,
+        'game_name': g.NAME,
         'boot': json.dumps(payload),
-        'cards': json.dumps([{'c': deck.colour_of(i) or '', 'v': deck.value_of(i)}
-                             for i in range(deck.SIZE)]),
         'can_start': bool(seat and room.host_id == request.player.pk and room.is_open),
-        'options': rules.options(room.options),
+        'options': g.options(room.options),
+        'targets': g.TARGETS,
         'seat_count': room.seats.count(),
         'max_seats': service.MAX_SEATS,
-    }))
+    }
+    if g.KEY == 'uno':
+        # The hundred and eight, once, so the page can draw any of them by number.
+        context['cards'] = json.dumps([{'c': deck.colour_of(i) or '', 'v': deck.value_of(i)}
+                                       for i in range(deck.SIZE)])
+    return _no_store(render(request, TABLE_TEMPLATES.get(g.KEY, TABLE_TEMPLATES['uno']),
+                            context))
 
 
 @auth.player_required
@@ -170,7 +190,8 @@ def seat_room(request, code):
         messages.success(request, f'Table {room.code} is closed.')
         return redirect('games_home')
     elif what == 'rules' and is_host and room.is_open:
-        wanted = {name: bool(request.POST.get(name)) for name in rules.DEFAULTS}
+        wanted = {name: bool(request.POST.get(name))
+                  for name in registry.of(room).DEFAULTS}
         try:
             target = int(request.POST.get('target') or room.target)
         except ValueError:

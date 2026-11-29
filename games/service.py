@@ -11,6 +11,11 @@ the same case.
 **Nothing runs on a schedule.** `catch_up` is called by whoever looks at the table next, and it
 is what closes an expired UNO window, takes a turn that ran out, and plays the seats this
 server holds. There is no worker on this host and none is wanted.
+
+**It does not know which game is on the table.** Everything game-shaped — the rules, the
+moves, the seats this server plays, what a browser may see — comes from `registry.of(room)`,
+which every game answers with the same interface. A table of UNO and a table of snakes and
+ladders go through exactly the same code here.
 """
 import random
 from datetime import timedelta
@@ -18,8 +23,8 @@ from datetime import timedelta
 from django.db.models import F
 from django.utils import timezone
 
+from . import registry
 from .models import Game, Move, Player, Room, Seat, new_code
-from .uno import deck, house, rules
 
 MAX_SEATS = 6
 MIN_SEATS = 2
@@ -41,17 +46,19 @@ _SYSTEM = random.SystemRandom()
 # --------------------------------------------------------------------------- #
 # Rooms and seats
 # --------------------------------------------------------------------------- #
-def make_room(player, options=None, target=0, rng=None):
+def make_room(player, options=None, target=0, rng=None, game_key=None):
     """A new table, with the person who made it already sitting at it."""
     rng = rng or _SYSTEM
+    g = registry.of(game_key)
     for _ in range(12):
         code = new_code()
         if not Room.objects.filter(code=code).exists():
             break
     else:                                        # pragma: no cover - 28^5 codes, twelve tries
         code = new_code()
-    room = Room.objects.create(code=code, host=player, target=target,
-                               options=rules.options(options))
+    room = Room.objects.create(code=code, host=player, game_key=g.KEY,
+                               target=target if target in g.TARGETS else 0,
+                               options=g.options(options))
     Seat.objects.create(room=room, position=0, player=player, name=player.name)
     return room
 
@@ -132,9 +139,10 @@ def set_rules(room, options, target=None):
     every move, and swapping them mid-round would change what is legal halfway through."""
     if room.phase != Room.Phase.LOBBY:
         return False
-    fields = {'options': rules.options(options)}
+    g = registry.of(room)
+    fields = {'options': g.options(options)}
     if target is not None:
-        fields['target'] = target if target in (0, 200, 500) else room.target
+        fields['target'] = target if target in g.TARGETS else room.target
     Room.objects.filter(pk=room.pk).update(**fields)
     room.refresh_from_db()
     return True
@@ -224,8 +232,9 @@ def start(room, now=None, rng=None):
     if live:
         return live, None
 
-    state = rules.new_round([s.pk for s in seats], now, rng, room.options)
-    _set_think(state, seats, now, rng)
+    g = registry.of(room)
+    state = g.new_round([s.pk for s in seats], now, rng, room.options)
+    _set_think(state, seats, now, rng, g)
     game = Game.objects.create(room=room, number=room.games.count() + 1, state=state)
     Room.objects.filter(pk=room.pk).update(phase=Room.Phase.PLAYING, last_seen_at=now)
     room.refresh_from_db()
@@ -239,7 +248,7 @@ def _finish(game, now):
         return
     state = game.state
     winner = state.get('winner')
-    points = rules.round_points(state)
+    points = registry.of(game.room).round_points(state)
     seats = list(game.room.seats.order_by('position'))
     if winner is not None and winner < len(seats):
         won = seats[winner]
@@ -268,7 +277,7 @@ def _house_seats(room):
     return {s.position for s in room.seats.order_by('position') if s.is_held}
 
 
-def _set_think(state, seats, now, rng):
+def _set_think(state, seats, now, rng, g):
     """When the seat whose turn it is will answer, if this server is holding it."""
     if state['phase'] != 'playing':
         state['think_until'] = None
@@ -279,12 +288,12 @@ def _set_think(state, seats, now, rng):
         return
     if state.get('think_until'):
         return
-    seconds = house.think_seconds(rng)
-    if house.wanders_off(rng):
+    seconds = g.think_seconds(rng)
+    if g.wanders_off(rng):
         # Never answering is a tell of its own, so now and again this turn is simply missed
         # and the clock takes it, exactly as it would for somebody who put their phone down.
-        seconds = rules.TURN_SECONDS + 5
-    state['think_until'] = rules._at(now + timedelta(seconds=seconds))
+        seconds = g.TURN_SECONDS + 5
+    state['think_until'] = g.at(now + timedelta(seconds=seconds))
 
 
 def catch_up(game, now=None, rng=None, rounds=24):
@@ -296,6 +305,7 @@ def catch_up(game, now=None, rng=None, rounds=24):
     """
     rng, now = rng or _SYSTEM, now or timezone.now()
     room = game.room
+    g = registry.of(room)
     seats = list(room.seats.order_by('position'))
     held = _house_seats(room)
 
@@ -305,11 +315,19 @@ def catch_up(game, now=None, rng=None, rounds=24):
         if state.get('phase') != 'playing':
             break
 
-        state, moved = rules.tick(state, now, rng, room.options)
+        state, moved = g.tick(state, now, rng, room.options)
 
         # Somebody who has stopped answering: the chair is played for them, keeping its name,
         # its hand and its score. Nothing at the table says so.
-        stuck = rules.stuck_seat(state)
+        stuck = g.stuck_seat(state)
+        if stuck is not None and stuck < len(seats) and seats[stuck].is_held:
+            # Already the server's. Its count means nothing — but the rules only ever name
+            # the FIRST stuck seat, so left standing it would hide somebody behind it who
+            # really has walked away, and they would never be taken over. Cleared, so the
+            # next pass of this loop can see them.
+            state['misses'][stuck] = 0
+            moved = True
+            stuck = None
         if stuck is not None and stuck < len(seats) and not seats[stuck].is_held:
             # The chair keeps its player, its name, its hand and its score. Only the
             # answering changes hands, and they take it back by opening the table again.
@@ -320,39 +338,31 @@ def catch_up(game, now=None, rng=None, rounds=24):
             moved = True
 
         turn = state['turn']
-        if turn in held and rules._due(state.get('think_until'), now):
-            move = house.choose(state, turn, rng, room.options)
-            state, error = house.apply(state, turn, move, now, rng, room.options)
+        if turn in held and g.due(state.get('think_until'), now):
+            move = g.choose(state, turn, rng, room.options)
+            state, error = g.apply(state, turn, move, now, rng, room.options)
             if error:
                 # The rules refused a move these rules chose, which is a bug rather than a
-                # situation. Draw instead so the table is never stuck on it.
-                state, _ = rules.draw(state, turn, now, rng, room.options)
+                # situation. Each game says what to do instead, so the table is never stuck.
+                state, _ = g.fallback(state, turn, now, rng, room.options)
+            # It answered, so its run of missed turns is over — the same as a person's.
+            # Without this a seat the server plays piled up every turn it deliberately let
+            # run out, for the whole round, until it was the seat `stuck_seat` names.
+            if state.get('misses') and turn < len(state['misses']):
+                state['misses'][turn] = 0
             state['think_until'] = None
             moved = True
 
-        # Nothing in that hand matches. Drawing is not a decision — the rules make you
-        # take one either way, and in draw-until they make you keep taking until you can
-        # play — so tapping to be told that is a tap that decides nothing. The table does
-        # it instead, here, where the player's own poll is already waiting.
-        #
-        # Everything that IS a decision is left alone: a colour still to be named, a hand
-        # still to be picked, a card already drawn and waiting to be played or kept, and a
-        # stack of twos you could answer with a two of your own. Held chairs are not
-        # touched either; those are already played for, a little further up.
-        #
-        # Only two conditions here, and they are the two this layer owns: whose chair it is,
-        # and whether the hand has anything in it. Everything else that must NOT be drawn
-        # over — a colour still to be named, a hand still to be picked, a card already
-        # drawn — is refused by `rules.draw` itself, which returns before it touches the
-        # state. Repeating those checks here was written first and then taken out: removing
-        # each one changed no behaviour and broke no test, which is the definition of a
-        # condition that only looks like it is doing something. The rule lives in the rules.
-        if turn not in held and not rules.legal(state, turn, room.options):
-            state, refused = rules.draw(state, turn, now, rng, room.options)
-            if not refused:
+        # A move with no choice in it, made for somebody who IS there — in UNO, drawing when
+        # nothing in the hand matches. Each game says whether it has one; the reasoning
+        # lives with the rules it belongs to (games/uno/game.py). Chairs this server holds
+        # are not touched here; those are played for a little further up.
+        if turn not in held:
+            state, auto = g.autoplay(state, turn, now, rng, room.options)
+            if auto:
                 moved = True
 
-        _set_think(state, seats, now, rng)
+        _set_think(state, seats, now, rng, g)
         if state.get('think_until') != game.state.get('think_until'):
             moved = True
         if not moved:
@@ -380,24 +390,11 @@ def _commit(game, state, claimed, now):
 # --------------------------------------------------------------------------- #
 # A move
 # --------------------------------------------------------------------------- #
-ACTIONS = {
-    'play': lambda state, seat, data, now, rng, opts: rules.play(
-        state, seat, data.get('card'), now, rng, opts),
-    'draw': lambda state, seat, data, now, rng, opts: rules.draw(state, seat, now, rng, opts),
-    'pass': lambda state, seat, data, now, rng, opts: rules.pass_turn(state, seat, now),
-    'colour': lambda state, seat, data, now, rng, opts: rules.choose_colour(
-        state, seat, data.get('colour'), now, rng, opts),
-    'swap': lambda state, seat, data, now, rng, opts: rules.choose_swap(
-        state, seat, data.get('seat'), now, rng, opts),
-    'uno': lambda state, seat, data, now, rng, opts: rules.say_uno(state, seat, now),
-    'catch': lambda state, seat, data, now, rng, opts: rules.catch(state, seat, now),
-}
-
-
 def act(game, position, what, data, now=None, rng=None):
     """One player's move. Returns `(game, error)` — the game re-read when it landed."""
     rng, now = rng or _SYSTEM, now or timezone.now()
-    doing = ACTIONS.get(what)
+    g = registry.of(game.room)
+    doing = g.ACTIONS.get(what)
     if not doing:
         return game, 'No such move.'
 
@@ -409,9 +406,18 @@ def act(game, position, what, data, now=None, rng=None):
     if error:
         return game, error
 
+    # They are here: whatever they have run out of time on before, it was not in a row.
+    # The takeover counts turns that ran out CONSECUTIVELY — that is what the docstring
+    # always said — but nothing ever put the count back, so three slow turns spread across
+    # a long round handed somebody who was sitting right there to the server. On a thirty
+    # second turn that stopped being rare.
+    misses = state.get('misses')
+    if misses and 0 <= position < len(misses):
+        state['misses'][position] = 0
+
     state['think_until'] = None
     seats = list(game.room.seats.order_by('position'))
-    _set_think(state, seats, now, rng)
+    _set_think(state, seats, now, rng, g)
 
     if not _commit(game, state, claimed, now):
         # Somebody got there first, so this move was worked out from a table that no longer
@@ -432,11 +438,7 @@ def act(game, position, what, data, now=None, rng=None):
 
 
 def _log_move(game, position, what, data):
-    detail = ''
-    if what == 'play' and isinstance(data.get('card'), int):
-        detail = deck.label(data['card'])
-    elif what == 'colour':
-        detail = str(data.get('colour') or '')
+    detail = registry.of(game.room).describe(what, data)
     Move.objects.create(game=game, seq=game.seq, position=position, kind=what,
                         detail=detail[:120])
 
@@ -448,7 +450,7 @@ def table(room, game, seat):
     """The table as one chair sees it.
 
     ========================= READ THIS BEFORE EDITING =========================
-    This and `rules.view` are the only two things that reach a browser. Between them they
+    This and the game's `view` are the only two things that reach a browser. Between them they
     decide what one player can know, and there is nothing in either about *who* is playing a
     seat — not a flag set false, not a field left empty. Absent.
 
@@ -457,11 +459,13 @@ def table(room, game, seat):
     ============================================================================
     """
     seats = list(room.seats.order_by('position'))
+    g = registry.of(room)
     payload = {
         'code': room.code,
+        'game_key': g.KEY,
         'phase': room.phase,
         'target': room.target,
-        'options': rules.options(room.options),
+        'options': g.options(room.options),
         'seats': [{'position': s.position, 'name': s.name, 'score': s.score} for s in seats],
         'you': seat.position if seat else None,
         'host': room.host_id == (seat.player_id if seat else None),
@@ -469,5 +473,5 @@ def table(room, game, seat):
         'round': game.number if game else 0,
     }
     if game:
-        payload['game'] = rules.view(game.state, seat.position if seat else None, room.options)
+        payload['game'] = g.view(game.state, seat.position if seat else None, room.options)
     return payload

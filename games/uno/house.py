@@ -18,17 +18,9 @@ import random
 
 from . import deck, rules
 
-#: How long one of these seats takes to answer, in seconds.
-#:
-#: It used to be a spread — a quick answer one time in eight, a long think one in six,
-#: somewhere in the middle the rest of the time — because an interval that never varies is
-#: the clearest tell there is that nobody is really sitting there. It is a flat ten now,
-#: which was asked for and is a fair trade: twenty-six seconds of somebody else thinking,
-#: on a thirty second turn, is a long time to hold a phone and watch a bar drain.
-#:
-#: If the evenness ever starts to show, a spread of eight to twelve would keep the ten and
-#: lose the metronome, and it is this one number.
-THINK = 10.0
+#: How long one of these seats takes to answer. Shared by every game — see games/timing.py
+#: for why it is a flat ten and what that costs.
+from games.timing import THINK  # noqa: E402
 
 #: How often an ordinary mistake is made, and how often a turn is simply missed.
 MISTAKE = 0.12

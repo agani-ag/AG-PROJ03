@@ -7,7 +7,7 @@
         <a class="back" href="{% url 'games_rooms' %}">{% icon "arrow-left" %}Games</a>
         <h1>Table {{ room.code }}</h1>
         <p class="page-sub">
-            Host {{ room.host.name }} · {{ room.get_phase_display|lower }}
+            {{ game_name }} · host {{ room.host.name }} · {{ room.get_phase_display|lower }}
             {% if room.target %}· playing to {{ room.target }}{% else %}· one round{% endif %}
             · last seen {{ room.last_seen_at|ago }}
         </p>
@@ -36,7 +36,7 @@ service.table() and rules.view(), which are the only two things that do.
         <span class="small muted ml-auto">Round {{ game.number|default:"—" }}</span></div>
     <div class="table-wrap">
         <table class="table table-stack">
-            <thead><tr><th>#</th><th>Name</th><th>Played by</th><th>Cards</th><th>Score</th><th>Holding</th></tr></thead>
+            <thead><tr><th>#</th><th>Name</th><th>Played by</th><th>{% if is_uno %}Cards{% else %}Square{% endif %}</th><th>{% if is_uno %}Score{% else %}Wins{% endif %}</th><th>Holding</th></tr></thead>
             <tbody>
                 {% for row in hands %}
                 <tr>
@@ -63,8 +63,12 @@ service.table() and rules.view(), which are the only two things that do.
         <div class="card-head">{% icon "play" %}<h2>The round</h2></div>
         <div class="card-body">
             <dl class="kv">
+                {% if is_uno %}
                 <dt>On the pile</dt><dd>{{ top }}</dd>
                 <dt>Colour in play</dt><dd>{{ colour }}</dd>
+                {% else %}
+                <dt>Last roll</dt><dd>{{ last_roll }}</dd>
+                {% endif %}
                 <dt>Seq</dt><dd><code class="small">{{ game.seq|default:"0" }}</code></dd>
                 <dt>Started</dt><dd>{{ game.started_at|ago|default:"—" }}</dd>
                 <dt>Finished</dt><dd>{{ game.finished_at|ago|default:"still going" }}</dd>

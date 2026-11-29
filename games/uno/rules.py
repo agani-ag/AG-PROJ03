@@ -28,11 +28,9 @@ DEAL = 7
 #: else has to catch you. One window, both purposes.
 UNO_SECONDS = 5
 
-#: A turn, before it is taken for you. Long enough to pick a phone up.
-TURN_SECONDS = 30
-
-#: Consecutive turns run out of time before the seat is played for them.
-MISSES_BEFORE_TAKEOVER = 3
+#: A turn, and how many of them may run out in a row. Shared by every game, so they live in
+#: one place (games/timing.py) and are only named here.
+from games.timing import MISSES_BEFORE_TAKEOVER, TURN_SECONDS  # noqa: E402
 
 #: What a player draws when caught without having called it.
 CAUGHT_PENALTY = 2

@@ -921,8 +921,12 @@ class TheDeckIsPeopleTests(TestCase):
             encoding='utf-8')
 
     def js(self):
-        return (Path(django_settings.BASE_DIR) / 'static' / 'games' / 'user.js').read_text(
-            encoding='utf-8')
+        """The table's script and the people it draws, read as one — the drawing moved into
+        its own file so every game shares it, and a test that only read the table's half
+        would quietly stop looking at most of what it was written to watch."""
+        base = Path(django_settings.BASE_DIR) / 'static' / 'games'
+        return ((base / 'user.js').read_text(encoding='utf-8') + '\n'
+                + (base / 'people.js').read_text(encoding='utf-8'))
 
     def room_template(self):
         return (Path(django_settings.BASE_DIR) / 'games' / 'templates' / 'games' / 'user'
@@ -1033,7 +1037,8 @@ class ItCanBeReadTests(TestCase):
 
     def setUp(self):
         base = Path(django_settings.BASE_DIR)
-        self.js = (base / 'static' / 'games' / 'user.js').read_text(encoding='utf-8')
+        # The palette and the inks live with the people, which every game shares.
+        self.js = (base / 'static' / 'games' / 'people.js').read_text(encoding='utf-8')
         self.css = (base / 'static' / 'games' / 'user.css').read_text(encoding='utf-8')
 
     def palette(self, name):
@@ -1047,7 +1052,9 @@ class ItCanBeReadTests(TestCase):
         kit = self.palette('KIT')
         self.assertEqual(set(kit) >= {'r', 'y', 'g', 'b'}, True, 'a colour has gone missing')
         dark = re.search(r'fill: card\.c === "yellow" \? "(#[0-9a-fA-F]{6})"', self.js).group(1)
-        for key, colour in (('r', 'red'), ('y', 'yellow'), ('g', 'green'), ('b', 'blue')):
+        # Purple and orange only ever appear on a board, as the fifth and sixth players.
+        for key, colour in (('r', 'red'), ('y', 'yellow'), ('g', 'green'), ('b', 'blue'),
+                            ('p', 'purple'), ('o', 'orange')):
             with self.subTest(colour=colour):
                 ink = dark if key == 'y' else '#ffffff'
                 got = contrast(ink, kit[key])
@@ -1061,7 +1068,7 @@ class ItCanBeReadTests(TestCase):
         not white."""
         kit = self.palette('KIT')
         dark = re.search(r'fill: card\.c === "yellow" \? "(#[0-9a-fA-F]{6})"', self.js).group(1)
-        for key in ('r', 'y', 'g', 'b'):
+        for key in ('r', 'y', 'g', 'b', 'p', 'o'):
             with self.subTest(kit=key):
                 better = dark if contrast(dark, kit[key]) > contrast('#ffffff', kit[key]) \
                     else '#ffffff'
@@ -1073,7 +1080,7 @@ class ItCanBeReadTests(TestCase):
         clearly darker — near enough and the shape goes flat again — and it has to stay the
         same colour, or the kit stops being one colour and the signal blurs."""
         kit, shade = self.palette('KIT'), self.palette('SHADE')
-        for key in ('r', 'y', 'g', 'b', 'n'):
+        for key in ('r', 'y', 'g', 'b', 'p', 'o', 'n'):
             with self.subTest(kit=key):
                 step = contrast(kit[key], shade[key])
                 self.assertGreater(step, 1.25, f'{key}: the shadow is too close to the kit')

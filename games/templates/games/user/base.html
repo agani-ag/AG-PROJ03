@@ -16,6 +16,7 @@
     <title>{% block title %}Games{% endblock %} · Games</title>
     <link rel="icon" href="{% static 'images/app-icon.svg' %}" type="image/svg+xml">
     <link rel="stylesheet" href="{% static_v 'games/user.css' %}">
+    {% block head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
 
@@ -69,6 +70,11 @@
 {% endif %}
 {% endblock %}
 
+{% comment %}
+The people come first: every table draws them, and the script for whichever table this is
+expects them to be there. user.js also owns the theme switch, which every page has.
+{% endcomment %}
+<script src="{% static_v 'games/people.js' %}"></script>
 <script src="{% static_v 'games/user.js' %}"></script>
 {% block script %}{% endblock %}
 </body>

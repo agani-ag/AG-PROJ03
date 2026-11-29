@@ -1,0 +1,79 @@
+"""UNO, as the service sees it — the same interface every game offers.
+
+UNO's rules were written first and on their own, and they are left exactly as they were.
+This file only maps them onto the interface in games/registry.py, so the service can run a
+table without knowing which game is on it.
+"""
+from games.timing import THINK, TURN_SECONDS  # noqa: F401  (part of the interface)
+
+from . import deck, house, rules
+
+KEY = 'uno'
+NAME = 'UNO'
+
+DEFAULTS = rules.DEFAULTS
+options = rules.options
+at = rules._at
+due = rules._due
+new_round = rules.new_round
+round_points = rules.round_points
+tick = rules.tick
+stuck_seat = rules.stuck_seat
+view = rules.view
+
+#: What a table can be played to, in card points.
+TARGETS = (0, 200, 500)
+
+ACTIONS = {
+    'play': lambda state, seat, data, now, rng, opts: rules.play(
+        state, seat, data.get('card'), now, rng, opts),
+    'draw': lambda state, seat, data, now, rng, opts: rules.draw(state, seat, now, rng, opts),
+    'pass': lambda state, seat, data, now, rng, opts: rules.pass_turn(state, seat, now),
+    'colour': lambda state, seat, data, now, rng, opts: rules.choose_colour(
+        state, seat, data.get('colour'), now, rng, opts),
+    'swap': lambda state, seat, data, now, rng, opts: rules.choose_swap(
+        state, seat, data.get('seat'), now, rng, opts),
+    'uno': lambda state, seat, data, now, rng, opts: rules.say_uno(state, seat, now),
+    'catch': lambda state, seat, data, now, rng, opts: rules.catch(state, seat, now),
+}
+
+
+def autoplay(state, turn, now, rng=None, opts=None):
+    """Nothing in that hand matches, so the table draws for them. Returns `(state, moved)`.
+
+    Drawing is not a decision — the rules make you take one either way, and in draw-until
+    they make you keep taking until you can play — so tapping to be told that is a tap that
+    decides nothing.
+
+    Only one condition here, and it is the one this layer owns: whether the hand has
+    anything in it. Everything else that must NOT be drawn over — a colour still to be
+    named, a hand still to be picked, a card already drawn — is refused by `rules.draw`
+    itself, which returns before it touches the state. Repeating those checks here was
+    written first and then taken out: removing each one changed no behaviour and broke no
+    test, which is the definition of a condition that only looks like it is doing
+    something. The rule lives in the rules.
+    """
+    if rules.legal(state, turn, opts):
+        return state, False
+    state, refused = rules.draw(state, turn, now, rng, opts)
+    return state, not refused
+
+
+def fallback(state, turn, now, rng=None, opts=None):
+    """The rules refused a move these rules chose, which is a bug rather than a situation.
+    Draw instead so the table is never stuck on it."""
+    return rules.draw(state, turn, now, rng, opts)
+
+
+def describe(what, data):
+    if what == 'play' and isinstance(data.get('card'), int):
+        return deck.label(data['card'])
+    if what == 'colour':
+        return str(data.get('colour') or '')
+    return ''
+
+
+think_seconds = house.think_seconds
+wanders_off = house.wanders_off
+choose = house.choose
+apply = house.apply

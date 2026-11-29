@@ -16,11 +16,12 @@
         <span class="small muted ml-auto">Newest activity first</span></div>
     <div class="table-wrap">
         <table class="table table-stack">
-            <thead><tr><th>Code</th><th>Host</th><th>Seats</th><th>Rounds</th><th>State</th><th>Last seen</th><th></th></tr></thead>
+            <thead><tr><th>Code</th><th>Game</th><th>Host</th><th>Seats</th><th>Rounds</th><th>State</th><th>Last seen</th><th></th></tr></thead>
             <tbody>
                 {% for row in rows %}
                 <tr>
                     <td class="t-primary"><b><code>{{ row.code }}</code></b></td>
+                    <td>{{ row.game_name }}</td>
                     <td>{{ row.host.name }}</td>
                     <td class="num">{{ row.seat_count }}</td>
                     <td class="num">{{ row.round_count }}</td>
@@ -30,7 +31,7 @@
                            aria-label="Open">{% icon "chevron-right" %}</a></td>
                 </tr>
                 {% empty %}
-                <tr><td colspan="7"><div class="empty">{% icon "play" %}<b>No tables yet</b>
+                <tr><td colspan="8"><div class="empty">{% icon "play" %}<b>No tables yet</b>
                     <span>One appears here as soon as somebody starts a game.</span></div></td></tr>
                 {% endfor %}
             </tbody>

@@ -12,6 +12,7 @@ from django.views.decorators.http import require_POST
 
 from core.views import admin_required
 
+from . import registry
 from .models import Game, Player, Room, Settings
 from .uno import deck, rules
 
@@ -21,6 +22,9 @@ def rooms(request):
     rows = (Room.objects.annotate(seat_count=Count('seats', distinct=True),
                                   round_count=Count('games', distinct=True))
             .select_related('host')[:120])
+    rows = list(rows)
+    for row in rows:
+        row.game_name = registry.of(row).NAME
     return render(request, 'games/admin/rooms.html', {
         'rows': rows,
         'live': Room.objects.filter(phase=Room.Phase.PLAYING).count(),
@@ -42,11 +46,14 @@ def room_detail(request, code):
     """One table, as it stands. Seats, options, the round, and the move log."""
     room = get_object_or_404(Room, code=(code or '').upper())
     game = room.games.first()
+    g = registry.of(room)
+    is_uno = g.KEY == 'uno'
     seats = list(room.seats.order_by('position'))
     state = game.state if game else {}
+    squares = state.get('at') or []
     hands = []
     for seat in seats:
-        cards = (state.get('hands') or [[]] * len(seats))
+        cards = (state.get('hands') or [[]] * len(seats)) if is_uno else []
         held = cards[seat.position] if seat.position < len(cards) else []
         hands.append({
             'seat': seat,
@@ -54,14 +61,19 @@ def room_detail(request, code):
             'is_house': seat.is_held,
             'walked_off': bool(seat.player_id and seat.away),
             'cards': [deck.label(c) for c in held],
-            'count': len(held),
+            # Cards held at a card table, the square stood on at a board.
+            'count': len(held) if is_uno else (
+                squares[seat.position] if seat.position < len(squares) else 0),
             'turn': state.get('turn') == seat.position,
         })
+    last = state.get('last') or {}
     return render(request, 'games/admin/room.html', {
         'room': room, 'game': game, 'hands': hands,
-        'options': rules.options(room.options),
+        'game_name': g.NAME, 'is_uno': is_uno,
+        'options': g.options(room.options),
         'top': deck.label(state['discard'][-1]) if state.get('discard') else '—',
         'colour': state.get('colour') or '—',
+        'last_roll': last.get('roll') or '—',
         'log': list(reversed(state.get('log') or [])),
         'moves': game.moves.all()[:200] if game else [],
     })
