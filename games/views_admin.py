@@ -50,26 +50,24 @@ def room_detail(request, code):
     is_uno = g.KEY == 'uno'
     seats = list(room.seats.order_by('position'))
     state = game.state if game else {}
-    squares = state.get('at') or []
     hands = []
     for seat in seats:
-        cards = (state.get('hands') or [[]] * len(seats)) if is_uno else []
-        held = cards[seat.position] if seat.position < len(cards) else []
+        count, held = g.console_row(state, seat.position)
         hands.append({
             'seat': seat,
             # Plainly, and only here: an empty chair, or one somebody walked away from.
             'is_house': seat.is_held,
             'walked_off': bool(seat.player_id and seat.away),
-            'cards': [deck.label(c) for c in held],
-            # Cards held at a card table, the square stood on at a board.
-            'count': len(held) if is_uno else (
-                squares[seat.position] if seat.position < len(squares) else 0),
+            # Cards held at a card table, the square stood on at snakes and ladders,
+            # the pieces home at Ludo — each game says which.
+            'cards': held,
+            'count': count,
             'turn': state.get('turn') == seat.position,
         })
     last = state.get('last') or {}
     return render(request, 'games/admin/room.html', {
         'room': room, 'game': game, 'hands': hands,
-        'game_name': g.NAME, 'is_uno': is_uno,
+        'game_name': g.NAME, 'is_uno': is_uno, 'count_label': g.COUNT_LABEL,
         'options': g.options(room.options),
         'top': deck.label(state['discard'][-1]) if state.get('discard') else '—',
         'colour': state.get('colour') or '—',

@@ -1,0 +1,41 @@
+/* Games — Ludo. Loaded after user.css and board.css, on the board's page only.
+
+   What every board shares — the row of names, the people standing on it, the die — is in
+   board.css. This is the board itself: four yards, the cross of squares between them and
+   the four ways home up the middle, drawn once in one SVG inside a wooden frame. */
+
+/* Fifteen squares a side, `--c` each, and everything on it is worked out in squares. */
+.ludo-board { --c: 22px; width: calc(var(--c) * 15); height: calc(var(--c) * 15);
+              --pw: calc(var(--c) * 1); border-radius: 10px;
+              box-shadow: 0 0 0 4px #6d4220, 0 0 0 9px #9a6331, 0 6px 0 9px #6d4220,
+                          0 14px 26px 9px rgba(17,22,31,.22); }
+.squares { position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+           border-radius: 10px; overflow: hidden; }
+
+/* Somebody you can move. They put both hands up and bounce, and a ring lights under them;
+   the tap target is a good deal bigger than the person, because on a phone a person on a
+   Ludo board is about twenty pixels wide. */
+.board .who.pick { pointer-events: auto; cursor: pointer; }
+.board .who.pick .armR { animation: none; transform: rotate(-144deg); }
+.board .who.pick .armL { animation: none; transform: rotate(144deg); }
+.board .who.pick::after { content: ""; position: absolute; left: -45%; right: -45%;
+                          top: -15%; bottom: -25%; border-radius: 50%; }
+.board .who.pick::before { content: ""; position: absolute; left: 50%; bottom: -2%;
+                           width: 120%; height: 18%; margin-left: -60%; border-radius: 50%;
+                           box-shadow: 0 0 0 2px #ffffff, 0 0 0 4px #ffd23f, 0 0 12px #ffd23f;
+                           animation: glow .9s ease-in-out infinite; }
+@keyframes glow { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+@keyframes eager { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10%); } }
+.board .who.pick svg { animation: eager .7s ease-in-out infinite; }
+
+/* The same choice again, in words, for anybody who would rather not aim at a person
+   twenty pixels wide — or who cannot see them at all. */
+.choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+           padding: 6px 16px 0; }
+.choices button { min-height: 36px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+                  border: 1.5px solid var(--me); background: var(--me-soft); color: var(--ink);
+                  font-size: 12.5px; font-weight: 650; }
+
+@media (prefers-reduced-motion: reduce) {
+  .board *, .board *::before, .board *::after { animation: none !important; }
+}

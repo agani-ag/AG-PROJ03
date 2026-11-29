@@ -24,6 +24,9 @@ view = rules.view
 #: What a table can be played to. A round is worth one win, so these are wins.
 TARGETS = (0, 3, 5)
 
+#: For the console: what the count beside each seat is.
+COUNT_LABEL = 'Square'
+
 ACTIONS = {
     'roll': lambda state, seat, data, now, rng, opts: rules.roll(state, seat, now, rng, opts),
 }
@@ -47,6 +50,12 @@ def fallback(state, turn, now, rng=None, opts=None):
 
 def describe(what, data):
     return ''
+
+
+def console_row(state, position):
+    """The square a seat is standing on, and nothing held."""
+    squares = state.get('at') or []
+    return (squares[position] if position < len(squares) else 0), []
 
 
 # --------------------------------------------------------------------------- #

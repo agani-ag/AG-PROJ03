@@ -102,7 +102,7 @@
       var row = 9 - top;
       for (var col = 0; col < 10; col += 1) {
         var n = row * 10 + (row % 2 ? 10 - col : col + 1);
-        var cell = make("span", ((row + col) % 2 ? "t" : "") + (n === LAST ? " goal" : ""));
+        var cell = make("span", "k" + ((row + col) % 4) + (n === LAST ? " goal" : ""));
         cell.appendChild(make("b", null, String(n)));
         cells.appendChild(cell);
       }
@@ -121,10 +121,17 @@
     var ux = dx / len, uy = dy / len, nx = -uy * 0.2, ny = ux * 0.2;
     var x1 = p.x - ux * 0.18, y1 = p.y - uy * 0.18, x2 = q.x + ux * 0.18, y2 = q.y + uy * 0.18;
     var g = svgEl("g", {});
+    var rungs = Math.max(2, Math.round(len / 0.36));
+    [-1, 1].forEach(function (s) {
+      stroke(g, x1 + nx * s, y1 + ny * s, x2 + nx * s, y2 + ny * s, 0.25, "rail-cut");
+    });
+    for (var j = 1; j < rungs; j += 1) {
+      var u = j / rungs, ux2 = x1 + (x2 - x1) * u, uy2 = y1 + (y2 - y1) * u;
+      stroke(g, ux2 - nx, uy2 - ny, ux2 + nx, uy2 + ny, 0.17, "rail-cut");
+    }
     [-1, 1].forEach(function (s) {
       stroke(g, x1 + nx * s, y1 + ny * s, x2 + nx * s, y2 + ny * s, 0.15, "rail-edge");
     });
-    var rungs = Math.max(2, Math.round(len / 0.36));
     for (var i = 1; i < rungs; i += 1) {
       var t = i / rungs, cx = x1 + (x2 - x1) * t, cy = y1 + (y2 - y1) * t;
       stroke(g, cx - nx, cy - ny, cx + nx, cy + ny, 0.075, "rail");
@@ -151,9 +158,11 @@
       if (i >= 2 && i <= N * 0.72) { spine.push(p.x.toFixed(3) + "," + p.y.toFixed(3)); }
     }
     var g = svgEl("g", {});
-    g.appendChild(svgEl("path", { d: "M" + left.join(" L") + " L" + right.join(" L") + " Z",
-                                  fill: hue[0], stroke: hue[1], "stroke-width": "0.03",
-                                  "stroke-linejoin": "round" }));
+    var outline = "M" + left.join(" L") + " L" + right.join(" L") + " Z";
+    g.appendChild(svgEl("path", { d: outline, fill: "#ffffff", stroke: "#ffffff",
+                                  "stroke-width": "0.12", "stroke-linejoin": "round" }));
+    g.appendChild(svgEl("path", { d: outline, fill: hue[0], stroke: "#2b2433",
+                                  "stroke-width": "0.035", "stroke-linejoin": "round" }));
     g.appendChild(svgEl("path", { d: "M" + spine.join(" L"), fill: "none", stroke: hue[1],
                                   "stroke-width": "0.075", "stroke-linecap": "round",
                                   "stroke-dasharray": "0.06 0.17", opacity: ".85" }));
@@ -168,7 +177,11 @@
                                      d: "M.26,0 L.44,0 L.52,-.06 M.44,0 L.52,.06",
                                      style: "--off:-" + (k * 0.7).toFixed(1) + "s" }));
     face.appendChild(svgEl("ellipse", { cx: "0.04", cy: "0", rx: "0.27", ry: "0.2",
-                                        fill: hue[0], stroke: hue[1], "stroke-width": "0.03" }));
+                                        fill: "#ffffff", stroke: "#ffffff",
+                                        "stroke-width": "0.12" }));
+    face.appendChild(svgEl("ellipse", { cx: "0.04", cy: "0", rx: "0.27", ry: "0.2",
+                                        fill: hue[0], stroke: "#2b2433",
+                                        "stroke-width": "0.035" }));
     [-1, 1].forEach(function (s) {
       face.appendChild(svgEl("circle", { cx: "0.12", cy: String(s * 0.09), r: "0.065",
                                          fill: "#ffffff" }));
@@ -201,7 +214,8 @@
   function size() {
     var box = el("boardbox"), board = el("board");
     if (!box || !box.clientWidth) { return; }
-    var room = Math.min(box.clientWidth / 10, (box.clientHeight - 8) / 10.7);
+    /* Nine pixels of wooden frame round the squares, and its lip underneath. */
+    var room = Math.min((box.clientWidth - 20) / 10, (box.clientHeight - 52) / 10.75);
     var c = Math.max(18, Math.floor(room * 10) / 10);
     if (c === cell && board.style.getPropertyValue("--c")) { return; }
     cell = c;
@@ -242,8 +256,8 @@
     Object.keys(groups).forEach(function (key) {
       var sq = Number(key), group = groups[key], k = group.length;
       group.forEach(function (seat, i) {
-        if (sq <= 0) { out[seat] = { x: 0.5 + seat * 0.78, y: 10.46, s: 1 }; return; }
-        var c = centre(sq), spread = k > 2 ? 0.26 : 0.34;
+        if (sq <= 0) { out[seat] = { x: 0.6 + seat * 0.86, y: 10.52, s: 1 }; return; }
+        var c = centre(sq), spread = k > 2 ? 0.28 : 0.4;
         out[seat] = { x: c.x + (i - (k - 1) / 2) * spread, y: c.y + 0.3, s: k > 2 ? 0.8 : 1 };
       });
     });
@@ -254,9 +268,9 @@
   /* A spot, in pixels, as the one transform that puts somebody there. Always the same
      two functions in the same order, so any two of them blend into each other cleanly. */
   function where(p) {
-    var w = cell * 0.84, h = cell * 1.55;
+    var w = cell * 0.96, h = w * People.RATIO;
     return "translate(" + (p.x * cell - w / 2).toFixed(1) + "px,"
-      + (p.y * cell - h * 113 / 118).toFixed(1) + "px) scale(" + (p.s || 1) + ")";
+      + (p.y * cell - h * People.FOOT).toFixed(1) + "px) scale(" + (p.s || 1) + ")";
   }
 
   function layout(glide) {
@@ -269,7 +283,8 @@
       node.classList.toggle("turn", game.phase === "playing" && game.turn === seat);
       if (moving && moving.seat === seat) { return; }     // it knows where it is going
       var t = where(sp[seat]);
-      node.style.zIndex = String(10 + Math.round(sp[seat].y * 10));
+      node.style.zIndex = String(10 + Math.round(sp[seat].y * 10)
+        + (game.phase === "playing" && game.turn === seat ? 5 : 0));     // whoever is up, in front
       if (node.dataset.at === t) { return; }
       if (glide && !still && node.dataset.at && node.animate) {
         node.animate([{ transform: node.dataset.at }, { transform: t }],
@@ -313,7 +328,7 @@
         el("board").appendChild(heart);
       }
       heart.style.left = (c.x * cell - 4.5).toFixed(1) + "px";
-      heart.style.top = ((c.y - 1.3) * cell).toFixed(1) + "px";
+      heart.style.top = ((c.y - 1.05) * cell).toFixed(1) + "px";
     });
   }
 
@@ -532,16 +547,26 @@
     clockTimer = setInterval(tick, 1000);
   }
 
-  /* ---------- who is where, in words ---------- */
+  /* ---------- who is where, in words ----------
+     Each chip carries the face of the person standing on the board for that player. Kept
+     once drawn: the row is rebuilt on every poll and a face is forty-odd nodes. */
+  var faces = {};
+  function faceOf(index) {
+    if (!faces[index]) {
+      faces[index] = make("span", "face");
+      faces[index].appendChild(People.face({ c: colourOf(index),
+                                             v: initial(nameOf(index)) }));
+    }
+    return faces[index];
+  }
   function chips(game) {
     var row = el("opps");
     clear(row);
     state.seats.forEach(function (seat, index) {
       var chip = make("span", "opp" + (game.phase === "playing" && game.turn === index
                                        ? " turn" : "") + (mine(index) ? " me" : ""));
-      var swatch = make("span", "kit");
-      swatch.style.background = People.KIT[People.KEY[colourOf(index)]];
-      chip.appendChild(swatch);
+      chip.classList.add("seat-kit-" + colourOf(index));
+      chip.appendChild(faceOf(index));
       chip.appendChild(make("span", "nm", seat.name));
       /* The square they are DRAWN on, not the one the game has them on: a name that says
          42 while its piece is still hopping towards the ladder gives the ending away. */
@@ -628,6 +653,9 @@
                                         label: nameOf(game.winner) }));
         top.appendChild(who);
       }
+      var title = el("over-title");
+      title.textContent = mine(game.winner) ? "You win!" : "Round over";
+      title.classList.toggle("lost", !mine(game.winner));
       el("over-who").textContent = game.winner === null ? "Round over"
         : mine(game.winner) ? "You reached 100" : nameOf(game.winner) + " reached 100";
       el("over-score").textContent = "Board " + state.round;

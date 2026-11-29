@@ -1,160 +1,69 @@
-/* Games — snakes and ladders. Loaded after user.css, on the board's page only.
+/* Games — snakes and ladders. Loaded after user.css and board.css, on the board's page only.
 
-   Everything the two tables share — the shell, the tokens, the people, how they idle, the
-   clock, the sentence, the sheets — is in user.css already and is not repeated here. This is
-   the board, the pieces standing on it and the die.
-
-   THE COLOUR IS NEVER THE ONLY SIGNAL. Six players are six kit colours, and red and green
-   are two of them. Each piece carries its player's initial on the chest, and the row of
-   names above the board says who is on which square in words. The board itself is hidden
-   from a screen reader on purpose: the names and the sentence under it are the game. */
-
-/* ---------- fits the screen ----------
-   The same arrangement as the card table, for the same reason: the board, whose turn it
-   is and the die all have to be true at once, and nothing on this page is worth a scroll. */
-body.fit #snakes { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-body.fit #snakes #play { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-body.fit #snakes .wrap, #snakes, #snakes #play, .boardbox { min-width: 0; }
-
-/* The names, and which square each of them is on. A swatch of their kit instead of
-   initials: on this table the colour is how you find somebody on the board, so the row
-   that names them should show it. */
-.opp .kit { width: 14px; height: 14px; border-radius: 50%; flex: none;
-            box-shadow: inset 0 0 0 1.5px rgba(0,0,0,.18); }
-.opp .sq { color: var(--mut); font-variant-numeric: tabular-nums; font-size: 11.5px; }
-.opp { min-height: 32px; }
-.opp.me .nm::after { content: " (you)"; color: var(--mut); font-weight: 500; }
-/* Words for a screen reader that a sighted player gets from the layout: "on square". */
-.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
-      white-space: nowrap; }
+   What every board shares — the row of names, the people standing on it, the die — is in
+   board.css. This is the board itself: a hundred blocks in a wooden frame, and the snakes
+   and ladders drawn over them. */
 
 /* ---------- the board ----------
-   Square, and as big as the screen allows: the script measures the room this box was
-   given and sizes the board to the smaller side. A board that scrolls is a board you
-   cannot see the whole of, and seeing the whole of it is the game. */
-.boardbox { flex: 1; min-height: 0; display: flex; align-items: center;
-            justify-content: center; padding: 6px 0 2px; }
-.board { position: relative; flex: none; --c: 32px; width: calc(var(--c) * 10);
-         height: calc(var(--c) * 10.7); }
+   Square, and as big as the screen allows. A tenth of the board is one square, `--c`, and
+   everything on it is worked out in squares, so the same arithmetic places the blocks, the
+   snakes and the people on any phone. */
+.snakes-board { --c: 32px; width: calc(var(--c) * 10); height: calc(var(--c) * 10.75);
+                --pw: calc(var(--c) * .96); }
+
+/* A hundred blocks in a frame. Each square is a chunky tile with a lighter top edge and a
+   darker lip along its bottom, so the board reads as blocks laid in a tray rather than as
+   a grid printed on paper. The frame is drawn round the outside with box-shadows, so it
+   takes no room from the squares and the arithmetic stays one square = one tenth. */
 .cells { position: absolute; left: 0; top: 0; width: calc(var(--c) * 10);
          height: calc(var(--c) * 10); display: grid; grid-template-columns: repeat(10, 1fr);
-         grid-template-rows: repeat(10, 1fr); border-radius: 12px; overflow: hidden;
-         border: 1px solid var(--bd); background: var(--surface);
-         box-shadow: 0 10px 28px rgba(17,22,31,.07); }
-.cells span { position: relative; background: var(--surface); }
-.cells span.t { background: var(--soft); }
-/* The number in the corner, where a real board puts it. Small, because the squares are,
-   and in the quieter ink — it is there to be checked, not read across the room. */
-.cells span b { position: absolute; left: 3px; top: 1px; font-size: calc(var(--c) * .27);
-                line-height: 1; font-weight: 600; color: var(--mut);
+         grid-template-rows: repeat(10, 1fr); border-radius: 8px; background: #6d4220;
+         box-shadow: 0 0 0 4px #6d4220, 0 0 0 9px #9a6331, 0 6px 0 9px #6d4220,
+                     0 14px 26px 9px rgba(17,22,31,.22); }
+.cells span { position: relative; margin: 1px; border-radius: 4px; background: #fff3d6;
+              box-shadow: inset 0 -3px 0 rgba(90,55,20,.22), inset 0 2px 0 rgba(255,255,255,.6); }
+/* Four soft colours in diagonals, the way a printed board is coloured: never the colour of
+   anybody's kit at full strength, so a piece never disappears into the square it is on. */
+.cells span.k1 { background: #d6f2dc; } .cells span.k2 { background: #d4e8ff; }
+.cells span.k3 { background: #ffdcd2; }
+/* The number in the corner, where a real board puts it. */
+.cells span b { position: absolute; left: 3px; top: 2px; font-size: calc(var(--c) * .27);
+                line-height: 1; font-weight: 800; color: #6b5640;
                 font-variant-numeric: tabular-nums; }
-.cells span.goal { background: var(--me-soft); }
-.cells span.goal b { color: var(--me); font-weight: 800; }
+.cells span.goal { background: #ffd23f; box-shadow: inset 0 -3px 0 #c99a00,
+                   inset 0 2px 0 rgba(255,255,255,.6); }
+.cells span.goal b { color: #6b3f00; }
+/* A little crown on 100, because getting there is the game. */
+.cells span.goal::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44%;
+                          height: 30%; margin: -6% 0 0 -22%; background: #fff7d1;
+                          clip-path: polygon(0 100%, 0 20%, 25% 55%, 50% 0, 75% 55%, 100% 20%,
+                                             100% 100%);
+                          filter: drop-shadow(0 1px 0 #a87800); }
 
-/* The snakes and ladders, drawn once per board in one SVG over the squares. */
+/* The snakes and ladders, drawn once per board in one SVG over the squares, with the same
+   white sticker edge as the people. */
 .lines { position: absolute; left: 0; top: 0; width: calc(var(--c) * 10);
          height: calc(var(--c) * 10); overflow: visible; pointer-events: none; }
-.lines .rail { stroke: #a8692c; }
-.lines .rail-edge { stroke: #6e4219; }
-:root[data-theme="dark"] .lines .rail { stroke: #c4853f; }
+.lines .rail { stroke: #c0803f; }
+.lines .rail-edge { stroke: #5a3417; }
+.lines .rail-cut { stroke: #ffffff; }
 
-/* The strip under the board where everybody waits before their first roll. */
-.start { position: absolute; left: 0; top: calc(var(--c) * 10); height: calc(var(--c) * .7);
+/* The strip under the board where everybody waits before their first roll: a path of
+   earth with the word on it. */
+.start { position: absolute; left: 0; top: calc(var(--c) * 10.12); height: calc(var(--c) * .63);
          right: 0; display: flex; align-items: center; justify-content: flex-end;
-         padding-right: 4px; font-size: 11px; color: var(--mut); }
-
-/* ---------- the pieces ----------
-   The same people as everywhere else in Games, standing on the squares. Positioned by
-   transform alone — never by left and top — so that moving one is a thing the browser
-   can do without laying the board out again. */
-/* Bigger than a square is wide. At two thirds of a square they were twenty-three pixels
-   on a normal phone — the initial on the chest was a speck and two of them sharing a
-   square were one smudge. A piece is the thing you are watching; it can stand over the
-   square behind it, the way a real piece does. */
-.board .who { position: absolute; left: 0; top: 0; width: calc(var(--c) * .84);
-              height: calc(var(--c) * 1.55); transition: none;
-              transform-origin: 50% 96%; pointer-events: none; }
-/* Leaning, when two of them share a square, pivots on the feet. */
-.board .who .body { transform-box: view-box; transform-origin: 32px 110px; }
-
-/* Whoever's turn it is puts their hand up: the same signal the card table uses for
-   "this one can go", so it already means something to anybody who has played there. */
-.board .who.turn .armR { animation: none; transform: rotate(-144deg); }
-
-/* Yours, ringed at the feet, so you can find yourself among six without reading. */
-.board .who.me::after { content: ""; position: absolute; left: 50%; bottom: -3%;
-                        width: 112%; height: 12%; margin-left: -56%; border-radius: 50%;
-                        box-shadow: 0 0 0 2px var(--me); opacity: .8; }
-
-/* Two on one square, one of each. They turn towards each other, and a heart goes up. */
-.board .who[data-courting="left"] .body { animation: none; transform: rotate(5deg); }
-.board .who[data-courting="right"] .body { animation: none; transform: rotate(-5deg); }
-.board .heart { margin-left: 0; top: 0; }
+         padding-right: 8px; font-size: 10.5px; font-weight: 800; letter-spacing: .12em;
+         text-transform: uppercase; color: #fff3d6; border-radius: 0 0 8px 8px;
+         background: #8a5a2e; }
 
 /* A snake's tongue. Ten of them, each a few pixels, on their own clocks. */
 @keyframes flick { 0%, 82%, 100% { transform: scaleX(0); } 88%, 94% { transform: scaleX(1); } }
-.lines .tongue { transform-box: fill-box; transform-origin: 0 50%;
-                 animation: flick 4.2s ease-in-out var(--off, 0s) infinite; }
-
-/* ---------- the die ----------
-   The whole button is the target, not the die on it: sixty pixels tall and the full width,
-   which is the one thing on this screen a thumb has to find without looking. */
-.acts .btn.roll { min-height: 60px; font-size: 16px; gap: 12px; }
-.die { position: relative; width: 38px; height: 38px; flex: none; border-radius: 9px;
-       background: #ffffff; box-shadow: inset 0 0 0 1.5px rgba(17,22,31,.22),
-       0 2px 0 rgba(17,22,31,.18); display: grid; grid-template-columns: repeat(3, 1fr);
-       grid-template-rows: repeat(3, 1fr); padding: 5px; }
-.die i { width: 7px; height: 7px; border-radius: 50%; background: #1b1f2a;
-         place-self: center; opacity: 0; }
-.die i.on { opacity: 1; }
-.btn.ghost .die { box-shadow: inset 0 0 0 1.5px rgba(17,22,31,.3), 0 2px 0 rgba(17,22,31,.14); }
-/* Tumbling while the roll is in the air: it starts the instant you tap, so the tap is
-   answered at once, and stops on the number the server rolled. */
-@keyframes tumble { 0%   { transform: rotate(0) scale(1); }
-                    30%  { transform: rotate(120deg) scale(.86); }
-                    65%  { transform: rotate(250deg) scale(1.08); }
-                    100% { transform: rotate(360deg) scale(1); } }
-.die.rolling { animation: tumble .42s linear infinite; }
-@keyframes settle { 0% { transform: scale(1.22); } 100% { transform: scale(1); } }
-.die.landed { animation: settle .26s cubic-bezier(.2,.8,.3,1); }
-/* Somebody else's turn. The button cannot be pressed, but it is still the line that says
-   whose turn it is, so it stays readable: the usual faded disabled button put that name at
-   about two to one against the page. Quieter ink instead, measured at better than 4.5. */
-.btn.roll[disabled] { opacity: 1; color: var(--mut); }
-.btn.roll[disabled] .die { opacity: .55; }
-#snakes.sending .acts .btn { pointer-events: none; }
-
-/* Whoever reached 100 heads the result with an arm in the air. */
-.won .who .armR { animation: none; transform: rotate(-150deg); }
-#snakes.sending .said { opacity: .55; }
-
-/* The sentence is two lines at most and always takes them, so the button under it does
-   not jump up and down as the words change. */
-#snakes .said { min-height: 38px; margin-top: 6px; }
-#snakes .clock { margin-top: 6px; }
-
-/* The lobby's seat list shows each player in the kit they will wear on the board. */
-.av.kit-red { background: #cf1b33; } .av.kit-blue { background: #1560bd; }
-.av.kit-green { background: #15874c; } .av.kit-purple { background: #7b3fb4; }
-.av.kit-orange { background: #c2410c; }
-.av.kit-yellow { background: #efa900; color: #3f2b00; }
-
-/* A short phone gives the bottom bar back to the board. On a 568-pixel screen the bar
-   was fifty-eight pixels of a page whose board came out two hundred wide; the arrow at
-   the top goes to the same place as "Tables" does. */
-@media (max-height: 700px) {
-  body.snakes-page .nav { display: none; }
-}
-@media (max-height: 640px) {
-  .opp { min-height: 28px; padding-top: 3px; padding-bottom: 3px; }
-  .acts .btn.roll { min-height: 52px; }
-  #snakes .said { min-height: 34px; font-size: 12px; }
-}
+.board .lines .tongue { transform-box: fill-box; transform-origin: 0 50%;
+                        animation: flick 4.2s ease-in-out var(--off, 0s) infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  /* Everything that moves on this page, as a blanket rather than a list — the same rule as
-     the card table, for the same reason. The pieces are moved by script; that script reads
-     the same preference and puts them straight where they belong. */
-  .board *, .die, .die * { animation: none !important; transition: none !important; }
+  /* board.css switches off everything on a board; the tongues are also put away rather
+     than left frozen half out. */
+  .board *, .lines .tongue { animation: none !important; }
   .lines .tongue { transform: scaleX(0); }
 }

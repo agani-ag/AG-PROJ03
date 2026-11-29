@@ -19,19 +19,28 @@ compare-and-swap, who may see what — runs any of them without knowing which it
     describe()             a few words for the move log
     think_seconds(), wanders_off(), choose(), apply()
                            the seats this server plays
+    MAX_SEATS              how many can sit down (optional; six if it is not said)
+    COUNT_LABEL, console_row()
+                           what the console shows beside each seat
 
 UNO was written first, on its own, and is left as it was: games/uno/game.py only maps its
 rules onto this.
 """
+from .ludo import game as ludo
 from .snakes import game as snakes
 from .uno import game as uno
 
-GAMES = {g.KEY: g for g in (uno, snakes)}
+GAMES = {g.KEY: g for g in (uno, snakes, ludo)}
 
 #: For a <select> or a row of buttons: what can be played, in the order it is offered.
 CHOICES = [(g.KEY, g.NAME) for g in GAMES.values()]
 
 DEFAULT = uno.KEY
+
+
+def max_seats(room_or_key, default=6):
+    """How many can sit at a table of this game."""
+    return getattr(of(room_or_key), 'MAX_SEATS', default)
 
 
 def of(room_or_key):

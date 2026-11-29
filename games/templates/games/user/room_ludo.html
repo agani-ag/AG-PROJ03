@@ -1,0 +1,157 @@
+{% extends "games/user/base.html" %}
+{% block title %}Table {{ room.code }}{% endblock %}
+{% comment %}The board is the viewport, like the card table: nothing on it is worth a scroll.{% endcomment %}
+{% block body_class %}fit ludo-page{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static_v 'games/board.css' %}">
+<link rel="stylesheet" href="{% static_v 'games/ludo.css' %}">{% endblock %}
+
+{% block topbar %}
+<a class="rb" href="{% url 'games_home' %}" aria-label="Back"><svg class="ic"><use href="#g-back"/></svg></a>
+<span class="title">Table {{ room.code }}</span>
+{% endblock %}
+
+{% block content %}
+{% comment %}
+Ludo. The same rooms, the same lobby, the same people and the same poll as the other two
+games — only the middle is different. Everybody has four people in their yard, two couples,
+and gets them round the board and home. Everything after first paint arrives through one
+poll, and the page ships with the state it was rendered from so there is no empty board.
+
+The root is #ludo, not #table, so the card table's script finds nothing of its own here
+and leaves the page alone.
+{% endcomment %}
+<div id="ludo" class="game"
+     data-poll="{% url 'games_poll' room.code %}"
+     data-move="{% url 'games_move' room.code %}"
+     data-boot="{{ boot }}">
+
+  <!-- waiting to start -->
+  <div id="lobby" class="stack" {% if not room.is_open %}hidden{% endif %}>
+    <div class="card center" style="padding:22px 15px">
+      <div class="sub">{{ game_name }} · read this out</div>
+      <div style="font-size:42px;font-weight:800;letter-spacing:.17em;margin:7px 0 3px">{{ room.code }}</div>
+      <p class="tiny">No vowels, no O or I — nothing anybody can mishear.</p>
+    </div>
+
+    <div class="card pad0" id="lobby-seats"></div>
+
+    {% if can_start %}
+    <form method="POST" action="{% url 'games_seat' room.code %}" class="stack">
+      {% csrf_token %}
+      <button class="btn ghost" type="submit" name="what" value="fill">
+        <svg class="ic"><use href="#g-plus"/></svg>Add another player</button>
+      <button class="btn" type="submit" name="what" value="start">Start</button>
+    </form>
+    <p class="tiny center">Two on the board is a game. Four is the most — one to each yard.</p>
+    <p class="tiny center" id="lobby-rules"></p>
+
+    <details class="card">
+      <summary class="sub" style="cursor:pointer">Table rules</summary>
+      <form method="POST" action="{% url 'games_seat' room.code %}" class="stack"
+            style="margin-top:10px">
+        {% csrf_token %}<input type="hidden" name="what" value="rules">
+        <label class="tg"><input type="checkbox" name="six_to_open" {% if options.six_to_open %}checked{% endif %}>
+          <span class="grow"><b style="font-size:14px">Only a six comes out</b>
+            <span class="tiny">Off, a one brings somebody out of the yard too</span></span>
+          <span class="sw"><i></i></span></label>
+        <label class="tg"><input type="checkbox" name="six_again" {% if options.six_again %}checked{% endif %}>
+          <span class="grow"><b style="font-size:14px">A six rolls again</b>
+            <span class="tiny">The third six in a row loses the turn</span></span>
+          <span class="sw"><i></i></span></label>
+        <label class="tg"><input type="checkbox" name="safe_squares" {% if options.safe_squares %}checked{% endif %}>
+          <span class="grow"><b style="font-size:14px">Stars are safe</b>
+            <span class="tiny">Nobody is sent home from a star or a start square</span></span>
+          <span class="sw"><i></i></span></label>
+        <label class="tg"><input type="checkbox" name="bonus_rolls" {% if options.bonus_rolls %}checked{% endif %}>
+          <span class="grow"><b style="font-size:14px">Bonus rolls</b>
+            <span class="tiny">Send somebody home, or get one home, and roll again</span></span>
+          <span class="sw"><i></i></span></label>
+        <span class="sub" style="display:block;margin:4px 0 0">Play to</span>
+        <div class="seg">
+          {% for t in targets %}
+          <label><input type="radio" name="target" value="{{ t }}" {% if room.target == t %}checked{% endif %}>
+            <span>{% if t %}{{ t }} wins{% else %}One board{% endif %}</span></label>
+          {% endfor %}
+        </div>
+        <button class="btn ghost sm" type="submit">Save these rules</button>
+      </form>
+    </details>
+
+    <form method="POST" action="{% url 'games_seat' room.code %}" class="center">
+      {% csrf_token %}
+      <button class="link-ish" type="submit" name="what" value="end">Close this table</button>
+    </form>
+    {% else %}
+    <div class="card center"><b>Waiting for {{ room.host.name }}</b>
+      <div class="sub">They start when everyone is here.</div></div>
+    <form method="POST" action="{% url 'games_seat' room.code %}">{% csrf_token %}
+      <button class="btn ghost" type="submit" name="what" value="leave">Leave this table</button>
+    </form>
+    {% endif %}
+  </div>
+
+  <!-- in play -->
+  <div id="play" hidden>
+    <div class="opps" id="opps"></div>
+
+    {% comment %}
+    Hidden from a screen reader as a whole: the names above say how many each player has
+    home, the sentence below says what just happened, and when there is a choice to make
+    it is offered again as buttons underneath, in words.
+    {% endcomment %}
+    <div class="boardbox" id="boardbox">
+      <div class="board ludo-board" id="board" aria-hidden="true">
+        <svg class="squares" id="squares" viewBox="0 0 15 15"></svg>
+      </div>
+    </div>
+
+    <div class="clock" id="clock"><i></i></div>
+    <p class="said" id="said" aria-live="polite"></p>
+    <div class="choices" id="choices" hidden></div>
+
+    <div class="acts">
+      <button class="btn ghost roll" id="roll" type="button">
+        <span class="die" id="die" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span id="roll-word">Roll</span>
+      </button>
+    </div>
+    <p class="err center" id="oops" hidden style="margin-top:8px"></p>
+    <div class="center" style="margin:6px 0 0">
+      <form method="POST" action="{% url 'games_seat' room.code %}" style="display:inline">
+        {% csrf_token %}
+        <button class="link-ish" type="submit" name="what" value="leave">Step away</button>
+      </form>
+      {% if room.host_id == player.pk %}
+      <span style="color:var(--faint)"> · </span>
+      <form method="POST" action="{% url 'games_seat' room.code %}" style="display:inline">
+        {% csrf_token %}
+        <button class="link-ish" type="submit" name="what" value="end">End the table</button>
+      </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- somebody got all four home -->
+  <div id="over" class="stack" hidden>
+    <div class="won">
+      <div class="win-word" id="over-title">Round over</div>
+      <div class="podium"><div id="over-card"></div></div>
+      <div class="big" id="over-who" style="margin-top:14px">Round over</div>
+      <div class="sub" id="over-score"></div>
+    </div>
+    <div class="card pad0" id="over-seats"></div>
+    {% if room.host_id == player.pk %}
+    <form method="POST" action="{% url 'games_seat' room.code %}">
+      {% csrf_token %}
+      <button class="btn go" type="submit" name="what" value="again">Play again</button>
+    </form>
+    <form method="POST" action="{% url 'games_seat' room.code %}">{% csrf_token %}
+      <button class="btn ghost" type="submit" name="what" value="end">Close this table</button>
+    </form>
+    {% endif %}
+    <p class="tiny center" id="over-note"></p>
+  </div>
+</div>
+{% endblock %}
+
+{% block script %}<script src="{% static_v 'games/ludo.js' %}"></script>{% endblock %}

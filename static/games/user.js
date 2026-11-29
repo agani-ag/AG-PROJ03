@@ -1,4 +1,4 @@
-/* Games — the table, and the theme switch. Built from docs/mockup/games-uno-mockup.html.
+/* Games — the table, and the theme switch.
 
    Every page works with this file blocked except the table itself, which is a card game and
    cannot be one without it.
@@ -33,6 +33,16 @@
   var etag = null, busy = false, clockTimer = null;
 
   var SHORT = { red: "c-r", yellow: "c-y", green: "c-g", blue: "c-b" };
+
+  /* Each seat has a colour of its own for its face and its name plate — the same six, in
+     the same order, as the pieces on a board, so a player is the same person in every
+     game. Not the colours of the deck: a seat is somebody, and a card is somebody else. */
+  var COLOURS = ["red", "yellow", "blue", "green", "purple", "orange"];
+  function colourOf(seat) { return COLOURS[seat % COLOURS.length]; }
+  function firstLetter(name) {
+    var t = (name || "").trim();
+    return t ? t.charAt(0).toUpperCase() : "?";
+  }
 
   function el(id) { return document.getElementById(id); }
   function csrf() {
@@ -152,39 +162,52 @@
      Take one, Keep it and pass, UNO and Caught! are never all true at once, so only the one
      that is shows. */
   function action(game) {
+    /* ---------- the two buttons ----------
+       Take one and Keep it and pass are never both true, so they are one button that
+       changes. UNO and Caught! are a race against somebody else, so they have the round
+       red button of their own, which lights when it can be pressed. */
     var button = el("act");
     var mine = game.turn === state.you;
     button.className = "btn ghost";
     button.disabled = false;
-    if (game.uno_open && game.uno_seat !== state.you) {
-      var who = state.seats[game.uno_seat];
-      button.className = "btn uno";
-      button.textContent = "Caught " + (who ? who.name : "them") + "!";
-      button.dataset.what = "catch";
-      return;
-    }
-    if (mine && game.hand.length === 2) {
-      button.className = "btn uno";
-      button.textContent = "UNO!";
-      button.dataset.what = "uno";
-      return;
-    }
     if (mine && game.drew !== null) {
       button.textContent = "Keep it and pass";
       button.dataset.what = "pass";
-      return;
+    } else {
+      button.textContent = "Take one";
+      button.dataset.what = "draw";
+      button.disabled = !mine || game.need_colour || game.need_swap;
     }
-    button.textContent = "Take one";
-    button.dataset.what = "draw";
-    button.disabled = !mine || game.need_colour || game.need_swap;
+
+    var uno = el("uno");
+    var held = game.hand.length;
+    var said = !!(game.said_uno && game.said_uno[state.you]);
+    var caught = game.uno_open && game.uno_seat !== null && game.uno_seat !== state.you;
+    var call = held > 0 && held <= 2 && !said;
+    var who = caught ? state.seats[game.uno_seat] : null;
+    uno.disabled = !(caught || call);
+    uno.classList.toggle("live", !uno.disabled);
+    uno.textContent = caught ? "Catch!" : "UNO!";
+    uno.dataset.what = caught ? "catch" : "uno";
+    uno.setAttribute("aria-label", caught
+      ? "Catch " + (who ? who.name : "them") + " — they did not call UNO"
+      : "Call UNO");
   }
 
   /* ---------- the clock ----------
      A width transition driven off the deadline the server already sends. One interval for the
      whole table, not one per render. */
   function clock(game) {
+    /* The same deadline drains in two places: the hairline under the table, and round the
+       face of whoever is thinking — which is where everybody is already looking. One
+       interval for the whole table, not one per render. */
     var bar = el("clock");
     var fill = bar.firstElementChild;
+    var face = game.turn === state.you ? el("me-seat") : seatNodes[game.turn];
+    Object.keys(seatNodes).forEach(function (k) {
+      if (seatNodes[k] !== face) { seatNodes[k].style.removeProperty("--t"); }
+    });
+    if (face !== el("me-seat")) { el("me-seat").style.removeProperty("--t"); }
     if (!game.turn_until) { bar.hidden = true; return; }
     bar.hidden = false;
     var ends = Date.parse(game.turn_until);
@@ -193,6 +216,7 @@
       var share = Math.max(0, Math.min(1, left / (game.turn_seconds || 30)));
       fill.style.transform = "scaleX(" + share.toFixed(3) + ")";
       bar.classList.toggle("low", share < 0.18);
+      if (face) { face.style.setProperty("--t", share.toFixed(3)); }
     };
     bar.classList.toggle("mine", game.turn === state.you);
     clearInterval(clockTimer);
@@ -200,11 +224,72 @@
     clockTimer = setInterval(tick, 1000);
   }
 
+  /* ---------- who sits where ----------
+     Everybody else round the far side of the felt, as a share of its width and height, by
+     how many of them there are. The first is on your left — the next to play while play
+     goes clockwise — and the last on your right, as they would be round a real table. */
+  var PLACES = {
+    1: [[50, 14]],
+    2: [[25, 17], [75, 17]],
+    3: [[15, 34], [50, 13], [85, 34]],
+    4: [[13, 41], [32, 15], [68, 15], [87, 41]],
+    5: [[12, 47], [22, 19], [50, 11], [78, 19], [88, 47]]
+  };
+  var seatNodes = {};
+
+  /* A face and a name plate, built once a round and kept: they are redrawn on every poll
+     otherwise, forty-odd nodes a face, every two seconds, for nothing. */
+  function seatNode(index) {
+    if (seatNodes[index]) { return seatNodes[index]; }
+    var seat = state.seats[index] || { name: "" };
+    var node = make("div", "seat seat-kit-" + colourOf(index));
+    var tile = make("span", "tile");
+    tile.appendChild(People.face({ c: colourOf(index), v: firstLetter(seat.name) }));
+    var count = make("span", "count");
+    tile.appendChild(count);
+    node.appendChild(tile);
+    node.appendChild(make("span", "plate", seat.name));
+    node.appendChild(make("span", "vh"));
+    seatNodes[index] = node;
+    return node;
+  }
+
+  function renderSeats(game) {
+    var box = el("seats"), n = state.seats.length, others = [];
+    var me = state.you === null || state.you === undefined ? -1 : state.you;
+    for (var k = 1; k <= n; k += 1) {
+      var index = (me + k) % n;
+      if (index !== me && others.indexOf(index) === -1) { others.push(index); }
+    }
+    var places = PLACES[others.length] || PLACES[5];
+    others.forEach(function (index, i) {
+      var node = seatNode(index), at = places[i] || places[places.length - 1];
+      node.style.left = at[0] + "%";
+      node.style.top = at[1] + "%";
+      if (node.parentNode !== box) { box.appendChild(node); }
+      node.classList.toggle("turn", game.turn === index);
+      var held = game.counts[index], count = node.querySelector(".count");
+      count.textContent = held === 1 ? "UNO" : String(held);
+      count.classList.toggle("uno", held === 1);
+      node.lastChild.textContent = " is holding " + held + (held === 1 ? " card" : " cards");
+    });
+
+    var mine = el("me-seat");
+    if (me >= 0 && !mine.firstChild) {
+      mine.className = "spot mine seat-kit-" + colourOf(me);
+      var tile = make("span", "tile");
+      tile.appendChild(People.face({ c: colourOf(me),
+                                     v: firstLetter((state.seats[me] || {}).name) }));
+      mine.appendChild(tile);
+      mine.appendChild(make("span", "plate", "You"));
+    }
+    mine.classList.toggle("turn", game.turn === me);
+  }
+
   function seatRow(into, seat, index, game) {
     var row = make("div", "item");
     if (game) { row.appendChild(make("span", "rank", String(index + 1))); }
-    var face = make("span", "av" + (seat.position === state.you ? "" : " dim"),
-                    initials(seat.name));
+    var face = make("span", "av kit-" + colourOf(seat.position), initials(seat.name));
     row.appendChild(face);
     var who = make("div", "grow");
     who.appendChild(make("b", null, seat.name + (seat.position === state.you ? " (you)" : "")));
@@ -232,6 +317,9 @@
       clear(pile);
       if (game.top !== null) { pile.appendChild(who(game.top)); }
       var winner = game.winner === null ? null : state.seats[game.winner];
+      var title = el("over-title");
+      title.textContent = game.winner === state.you ? "You win!" : "Round over";
+      title.classList.toggle("lost", game.winner !== state.you);
       el("over-who").textContent = winner
         ? (game.winner === state.you ? "You went out" : winner.name + " went out")
         : "Round over";
@@ -250,19 +338,12 @@
     play.hidden = false;
     var mine = game.turn === state.you;
 
-    var opps = el("opps");
-    clear(opps);
-    state.seats.forEach(function (seat, index) {
-      if (index === state.you) { return; }
-      var chip = make("span", "opp" + (game.turn === index ? " turn" : ""));
-      chip.appendChild(make("span", "av", initials(seat.name)));
-      chip.appendChild(make("span", "nm", seat.name));
-      if (game.counts[index] === 1) { chip.appendChild(make("span", "uno", "UNO")); }
-      else { chip.appendChild(make("span", "ct", String(game.counts[index]))); }
-      opps.appendChild(chip);
-    });
+    renderSeats(game);
 
-    el("wash").className = "wash " + (SHORT[game.colour] || "c-w");
+    /* The ring wears the colour in play and turns the way play is going. The colour is
+       named underneath as well, because a ring of colour is only a colour. */
+    el("ring").className = "ring " + (SHORT[game.colour] || "")
+      + (game.direction === -1 ? " ccw" : "");
     el("colour-word").textContent = game.colour || "your choice";
     el("draw-count").textContent = game.draw_count + " waiting";
     el("draw-pile").disabled = !mine || game.drew !== null || game.need_colour || game.need_swap;
@@ -316,10 +397,7 @@
          somebody will notice it eventually. */
       for (var q = 0; q < 2; q += 1) {
         var waiting = who(null, { back: true, her: q === 0 });
-        var far = 1 - q;                                  // 0 is the one at the front
-        waiting.style.transform = "translate3d(" + (far * 19) + "px," + (-far * 3) + "px,"
-          + (-far * 12) + "px) rotate(" + (far ? -2 : 2) + "deg)";
-        waiting.style.zIndex = String(10 - far);
+        waiting.style.zIndex = String(10 - q);
         queue.appendChild(waiting);
       }
       /* Three of them, on different clocks, so they come up one at a time. */
@@ -402,11 +480,11 @@
       node.classList.toggle("off", !can);
       node.classList.toggle("just", index === game.drew);
       node.disabled = !can;
-      /* The ones you can send out stand forward, and the line curves so its ends are
-         turned towards you rather than edge on. */
+      /* The ones you can send out stand forward, and the line is a shallow arc, its ends
+         a step further back than its middle, the way a hand of cards is held. */
       var span = want.length > 1 ? (i / (want.length - 1)) * 2 - 1 : 0;
-      node.style.transform = "translateY(" + (can ? -9 : 0) + "px) rotateY("
-        + (-span * 13).toFixed(1) + "deg)";
+      node.style.transform = "translateY(" + ((can ? -10 : 0) + Math.round(span * span * 7))
+        + "px)";
       /* Only move it if it is not already there. Taking an element out of the DOM and
          putting it back is a no-op in the markup but not in CSS: it restarts whatever it
          was in the middle of. */
@@ -515,7 +593,7 @@
     var inRow = Math.max(1, Math.ceil(n / rows));     // spread evenly rather than 7 and 1
     var over = inRow > 1 ? (inRow * w - room) / (inRow - 1) : 0;
     over = Math.max(-2, Math.min(w * SQUEEZE, over));
-    var tall = w * 118 / 64;                      // the drawing's own proportions
+    var tall = w * People.RATIO;                  // the drawing's own proportions
     kids.forEach(function (k, i) {
       k.style.width = w.toFixed(1) + "px";
       k.style.height = tall.toFixed(1) + "px";
@@ -616,6 +694,13 @@
       tableAt = null;
       clear(el("hand"));
     }
+    if (data.seats && state.seats && data.seats.length !== state.seats.length) {
+      /* Somebody sat down or got up between rounds: everybody's place round the felt
+         changes, and their faces are rebuilt for it. */
+      seatNodes = {};
+      clear(el("seats"));
+      clear(el("me-seat"));
+    }
     /* The round ending: catch where the one in the middle is standing, while the table is
        still the table. A moment later this element belongs to a screen that does not
        exist yet, and the rect is gone. */
@@ -662,6 +747,9 @@
   });
   el("act").addEventListener("click", function () {
     send({ what: el("act").dataset.what || "draw" });
+  });
+  el("uno").addEventListener("click", function () {
+    send({ what: el("uno").dataset.what || "uno" });
   });
   document.querySelectorAll("#colour-picker [data-colour]").forEach(function (button) {
     button.addEventListener("click", function () {

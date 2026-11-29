@@ -24,6 +24,9 @@ view = rules.view
 #: What a table can be played to, in card points.
 TARGETS = (0, 200, 500)
 
+#: For the console: what the count beside each seat is.
+COUNT_LABEL = 'Cards'
+
 ACTIONS = {
     'play': lambda state, seat, data, now, rng, opts: rules.play(
         state, seat, data.get('card'), now, rng, opts),
@@ -71,6 +74,13 @@ def describe(what, data):
     if what == 'colour':
         return str(data.get('colour') or '')
     return ''
+
+
+def console_row(state, position):
+    """How many cards a seat holds, and which — the console is the one place that may say."""
+    hands = state.get('hands') or []
+    held = hands[position] if position < len(hands) else []
+    return len(held), [deck.label(c) for c in held]
 
 
 think_seconds = house.think_seconds

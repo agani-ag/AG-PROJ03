@@ -1160,11 +1160,16 @@ class NothingMovesIfYouAskedItNotToTests(TestCase):
                                 f'{selector} runs "{name}" and is not switched off')
         self.assertGreaterEqual(checked, 4, 'found suspiciously few animations to check')
 
-    def test_the_table_goes_flat_as_well_as_still(self):
-        """Depth on a screen is made of movement as much as of perspective."""
+    def test_the_table_round_the_people_holds_still_too(self):
+        """The ring that turns the way play goes, the face whose turn it is bobbing, the
+        UNO button pulsing and the word that pops up when somebody wins. None of them is a
+        person, so the blanket over the people does not reach them, and each is switched
+        off by name — by a rule that sets animation to none, not merely mentioned."""
         quiet = self.quiet_block()
-        self.assertRegex(quiet, r'\.felt\s*\{[^}]*perspective:\s*none')
-        self.assertRegex(quiet, r'\.floor\s*\{[^}]*display:\s*none')
+        rules_off = ' '.join(re.findall(r'([^{}]+)\{[^{}]*animation:\s*none', quiet))
+        for selector in ('.ring svg', '.turn .tile', '.uno-btn.live', '.win-word'):
+            with self.subTest(selector=selector):
+                self.assertIn(selector, rules_off)
 
 class TheFirstScreenTests(TestCase):
     """The page somebody opens Games on.

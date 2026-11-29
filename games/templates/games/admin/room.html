@@ -36,7 +36,7 @@ service.table() and rules.view(), which are the only two things that do.
         <span class="small muted ml-auto">Round {{ game.number|default:"—" }}</span></div>
     <div class="table-wrap">
         <table class="table table-stack">
-            <thead><tr><th>#</th><th>Name</th><th>Played by</th><th>{% if is_uno %}Cards{% else %}Square{% endif %}</th><th>{% if is_uno %}Score{% else %}Wins{% endif %}</th><th>Holding</th></tr></thead>
+            <thead><tr><th>#</th><th>Name</th><th>Played by</th><th>{{ count_label }}</th><th>{% if is_uno %}Score{% else %}Wins{% endif %}</th><th>Holding</th></tr></thead>
             <tbody>
                 {% for row in hands %}
                 <tr>

@@ -1,0 +1,126 @@
+/* Games — what every board game shares. Loaded after user.css, on a board's page only:
+   Snakes & Ladders and Ludo.
+
+   Everything the tables share — the shell, the tokens, the people, how they idle, the clock,
+   the sentence, the result screen — is in user.css already and is not repeated here. This is
+   the row of names over the board, the box the board sits in, the people standing on it,
+   and the die.
+
+   THE COLOUR IS NEVER THE ONLY SIGNAL. Up to six players are six kit colours, and red and
+   green are two of them. Each piece carries its player's initial on the chest, and the row
+   of names above the board says where each of them is in words. A board itself is hidden
+   from a screen reader on purpose: the names and the sentence under it are the game. */
+
+/* ---------- fits the screen ----------
+   The board, whose turn it is and the die all have to be true at once, and nothing on
+   this page is worth a scroll. */
+body.fit .game { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+body.fit .game #play { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.game, .game #play, .boardbox { min-width: 0; }
+
+/* ---------- who is playing ----------
+   A face, a name and where they are. The face is the same person who is standing on the
+   board for them, so the row that names them is also how you find them. */
+.opps { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 2px 4px 0; }
+.opp { display: flex; align-items: center; gap: 6px; min-height: 32px;
+       padding: 3px 10px 3px 3px; border-radius: 999px; background: var(--surface);
+       border: 1px solid var(--bd); font-size: 12.5px;
+       transition: border-color .18s ease, background .18s ease; }
+.opp .face { position: relative; width: 26px; height: 26px; border-radius: 50%; flex: none;
+             overflow: hidden; background: var(--seat-bg, var(--soft));
+             box-shadow: inset 0 0 0 1.5px var(--seat-ink, var(--bd)); }
+.opp .face svg { width: 100%; height: 100%; display: block; }
+.opp .nm { font-weight: 600; }
+.opp .sq { color: var(--mut); font-variant-numeric: tabular-nums; font-size: 11.5px; }
+.opp.me .nm::after { content: " (you)"; color: var(--mut); font-weight: 500; }
+.opp.turn { border-color: var(--me); background: var(--me-soft); }
+
+/* ---------- the board's box ----------
+   As big as the screen allows: the script measures the room this box was given and sizes
+   the board to it. A board that scrolls is a board you cannot see the whole of. */
+.boardbox { flex: 1; min-height: 0; display: flex; align-items: center;
+            justify-content: center; padding: 12px 0 16px; }
+.board { position: relative; flex: none; }
+
+/* ---------- the people on it ----------
+   The same people as everywhere else in Games, standing on the board. Positioned by
+   transform alone — never by left and top — so that moving one is a thing the browser can
+   do without laying the board out again. Bigger than a square is wide: a piece is the
+   thing you are watching, and it can stand over the square behind it, as a real one does. */
+.board .who { position: absolute; left: 0; top: 0; width: var(--pw, 30px);
+              height: calc(var(--pw, 30px) * 1.5625); transition: none;
+              transform-origin: 50% 94%; pointer-events: none; }
+
+/* Whoever's turn it is puts their hand up — the same signal the card table uses for "this
+   one can go" — and a white arrow bobs over their head, so you can find them among six
+   without reading anything. Yellow with a dark edge, so it shows on every colour of square. */
+.board .who.turn .armR { animation: none; transform: rotate(-144deg); }
+/* Drawn with borders rather than clipped to a triangle: a clip-path cuts away the very
+   edge the drop-shadow is there to draw. Yellow with a dark edge, so it shows on every
+   colour of square. */
+.board .who.turn::before { content: ""; position: absolute; left: 50%; top: -22%;
+                           width: 0; height: 0; margin-left: calc(var(--pw, 30px) * -.24);
+                           border-left: calc(var(--pw, 30px) * .24) solid transparent;
+                           border-right: calc(var(--pw, 30px) * .24) solid transparent;
+                           border-top: calc(var(--pw, 30px) * .3) solid #ffd23f;
+                           filter: drop-shadow(0 0 1px #2b2433) drop-shadow(0 1.5px 0 #2b2433);
+                           animation: hover 1s ease-in-out infinite; }
+@keyframes hover { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-30%); } }
+
+/* Yours, ringed at the feet. */
+.board .who.me::after { content: ""; position: absolute; left: 50%; bottom: 1%;
+                        width: 96%; height: 11%; margin-left: -48%; border-radius: 50%;
+                        box-shadow: 0 0 0 2px #ffffff, 0 0 0 3.5px var(--me); opacity: .9; }
+
+/* Two on one spot, a man and a woman: they turn towards each other and a heart goes up. */
+.board .who[data-courting="left"] .body { animation: none; transform: rotate(6deg); }
+.board .who[data-courting="right"] .body { animation: none; transform: rotate(-6deg); }
+.board .heart { margin-left: 0; top: 0; }
+
+/* ---------- the die ----------
+   The whole button is the target, not the die on it: sixty pixels tall and the full width,
+   which is the one thing on this screen a thumb has to find without looking. */
+.acts .btn.roll { min-height: 60px; font-size: 16px; gap: 12px; }
+.die { position: relative; width: 40px; height: 40px; flex: none; border-radius: 10px;
+       background: #ffffff; box-shadow: inset 0 0 0 2px #2b2433, inset 0 -4px 0 #d9dce6,
+       0 3px 0 rgba(17,22,31,.25); display: grid; grid-template-columns: repeat(3, 1fr);
+       grid-template-rows: repeat(3, 1fr); padding: 6px; }
+.die i { width: 7px; height: 7px; border-radius: 50%; background: #2b2433;
+         place-self: center; opacity: 0; }
+.die i.on { opacity: 1; }
+/* Tumbling while the roll is in the air: it starts the instant you tap, so the tap is
+   answered at once, and stops on the number the server rolled. */
+@keyframes tumble { 0%   { transform: rotate(0) scale(1); }
+                    30%  { transform: rotate(120deg) scale(.86); }
+                    65%  { transform: rotate(250deg) scale(1.08); }
+                    100% { transform: rotate(360deg) scale(1); } }
+.die.rolling { animation: tumble .42s linear infinite; }
+@keyframes settle { 0% { transform: scale(1.25); } 100% { transform: scale(1); } }
+.die.landed { animation: settle .26s cubic-bezier(.2,.8,.3,1); }
+/* Somebody else's turn. The button cannot be pressed, but it is still the line that says
+   whose turn it is, so it stays readable: quieter ink rather than the usual fade. */
+.btn.roll[disabled] { opacity: 1; color: var(--mut); }
+.btn.roll[disabled] .die { opacity: .55; }
+.game.sending .acts .btn { pointer-events: none; }
+.game.sending .said { opacity: .55; }
+
+/* The sentence is two lines at most and always takes them, so the button under it does
+   not jump up and down as the words change. */
+.game .said { min-height: 38px; margin-top: 6px; }
+.game .clock { margin-top: 6px; }
+
+@media (max-height: 640px) {
+  .opp { min-height: 28px; padding-top: 2px; padding-bottom: 2px; }
+  .opp .face { width: 22px; height: 22px; }
+  .acts .btn.roll { min-height: 52px; }
+  .game .said { min-height: 34px; font-size: 12px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Everything that moves on a board, as a blanket rather than a list — the same rule as
+     the card table, for the same reason. The pieces are moved by script; that script reads
+     the same preference and puts them straight where they belong. */
+  .board *, .board *::before, .board *::after, .die, .die * {
+    animation: none !important; transition: none !important;
+  }
+}

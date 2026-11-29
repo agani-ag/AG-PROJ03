@@ -87,7 +87,7 @@ def fill(room, up_to, rng=None):
     rng.shuffle(free)
     position = room.seats.count()
     added = []
-    while position < min(up_to, MAX_SEATS) and free:
+    while position < min(up_to, registry.max_seats(room, MAX_SEATS)) and free:
         added.append(Seat.objects.create(room=room, position=position, name=free.pop()))
         position += 1
     return added
@@ -100,7 +100,7 @@ def join(room, player):
         return seat, None
     if not room.is_open:
         return None, 'That game has already started.'
-    if room.seats.count() >= MAX_SEATS:
+    if room.seats.count() >= registry.max_seats(room, MAX_SEATS):
         return None, 'That table is full.'
     position = room.seats.count()
     return Seat.objects.create(room=room, position=position, player=player,

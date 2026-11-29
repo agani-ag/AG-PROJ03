@@ -603,39 +603,65 @@ class SixPlayersSixColoursTests(TestCase):
 
 
 class NothingOnTheBoardMovesIfAskedTests(TestCase):
-    """The board's own stylesheet and script obey prefers-reduced-motion as the card
-    table's do. Its pieces move by script, so the script has to ask as well."""
+    """The boards' stylesheets and scripts obey prefers-reduced-motion as the card table's
+    do. Their pieces move by script, so the scripts have to ask as well.
 
-    def test_every_animation_in_the_stylesheet_is_switched_off(self):
-        """By a rule that actually switches animation off. An earlier version of this
-        accepted any mention of the selector in the quiet block — and the snakes' tongues
-        are mentioned there only to be hidden, so removing the real blanket passed."""
-        css = (STATIC / 'snakes.css').read_text(encoding='utf-8')
+    Three stylesheets now: board.css, which every board page loads and which carries the
+    blanket, and one for each board. An animation in any of them has to be switched off —
+    by its own sheet or by the blanket every board page has."""
+
+    SHEETS = ('board.css', 'snakes.css', 'ludo.css')
+
+    @staticmethod
+    def split(css):
         start = css.index('@media (prefers-reduced-motion: reduce)')
         quiet = re.sub(r'/\*.*?\*/', ' ', css[start:], flags=re.S)
         off = ' '.join(re.findall(r'([^{}]+)\{[^{}]*animation:\s*none', quiet))
         bare = re.sub(r'/\*.*?\*/', ' ', css[:start], flags=re.S)
         used = re.findall(r'([^{}@]+)\{[^{}]*animation:\s*(?!none)([\w-]+)', bare)
-        self.assertGreaterEqual(len(used), 3, 'found suspiciously few animations to check')
-        # The snakes are drawn inside the board, so the board's blanket is theirs too.
-        page = (Path(django_settings.BASE_DIR) / 'games' / 'templates' / 'games' / 'user'
-                / 'room_snakes.html').read_text(encoding='utf-8')
-        self.assertLess(page.index('class="board"'), page.index('class="lines"'))
-        for selector, name in used:
-            selector = ' '.join(selector.split())
-            with self.subTest(animation=name, selector=selector):
-                inside_board = selector.startswith(('.board', '.lines'))
-                self.assertTrue((inside_board and '.board *' in off)
-                                or (selector.startswith('.die') and '.die' in off),
-                                f'{selector} runs "{name}" and is not switched off')
+        return off, used
 
-    def test_the_script_asks_before_it_moves_anybody(self):
-        js = (STATIC / 'snakes.js').read_text(encoding='utf-8')
-        self.assertIn('prefers-reduced-motion: reduce', js)
-        lines = js.splitlines()
-        calls = [i for i, line in enumerate(lines) if '.animate(' in line]
-        self.assertGreaterEqual(len(calls), 2)
-        for i in calls:
-            with self.subTest(line=i + 1):
-                self.assertIn('still', ' '.join(lines[max(0, i - 3):i + 1]),
-                              'a piece is animated without checking the preference')
+    def test_every_animation_on_a_board_page_is_switched_off(self):
+        """By a rule that actually switches animation off. An earlier version of this
+        accepted any mention of the selector in the quiet block — and the snakes' tongues
+        are mentioned there only to be hidden, so removing the real blanket passed."""
+        blanket, _ = self.split((STATIC / 'board.css').read_text(encoding='utf-8'))
+        checked = 0
+        for sheet in self.SHEETS:
+            off, used = self.split((STATIC / sheet).read_text(encoding='utf-8'))
+            off = off + ' ' + blanket
+            for selector, name in used:
+                selector = ' '.join(selector.split())
+                checked += 1
+                with self.subTest(sheet=sheet, animation=name, selector=selector):
+                    inside_board = selector.startswith(('.board', '.lines'))
+                    # A pseudo-element is not an element, and `.board *` does not reach it.
+                    pseudo = '::' in selector
+                    covered = inside_board and '.board *' in off and (
+                        not pseudo or '.board *::before' in off and '.board *::after' in off)
+                    self.assertTrue(covered or (selector.startswith('.die') and '.die' in off),
+                                    f'{selector} runs "{name}" and is not switched off')
+        self.assertGreaterEqual(checked, 6, 'found suspiciously few animations to check')
+
+    def test_everything_that_moves_is_drawn_inside_the_board(self):
+        """The snakes, the squares and the people are all children of the board, so the
+        board's blanket is theirs too."""
+        base = Path(django_settings.BASE_DIR) / 'games' / 'templates' / 'games' / 'user'
+        for template, inner in (('room_snakes.html', 'class="lines"'),
+                                ('room_ludo.html', 'class="squares"')):
+            page = (base / template).read_text(encoding='utf-8')
+            with self.subTest(template=template):
+                self.assertLess(page.index('class="board '), page.index(inner))
+                self.assertIn('board.css', page)
+
+    def test_the_scripts_ask_before_they_move_anybody(self):
+        for script in ('snakes.js', 'ludo.js'):
+            js = (STATIC / script).read_text(encoding='utf-8')
+            self.assertIn('prefers-reduced-motion: reduce', js)
+            lines = js.splitlines()
+            calls = [i for i, line in enumerate(lines) if '.animate(' in line]
+            self.assertGreaterEqual(len(calls), 2)
+            for i in calls:
+                with self.subTest(script=script, line=i + 1):
+                    self.assertIn('still', ' '.join(lines[max(0, i - 4):i + 1]),
+                                  'a piece is animated without checking the preference')

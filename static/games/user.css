@@ -121,6 +121,14 @@ body.fit .felt { height: 100%; justify-content: space-between; }
       font-weight: 700; font-size: 13px; color: #fff; background: var(--me); flex: none;
       text-transform: uppercase; }
 .av.dim { background: var(--soft); color: var(--mut); }
+/* Each seat in the colour it wears at every table and on every board. */
+.av.kit-red { background: #cf1b33; } .av.kit-blue { background: #1560bd; }
+.av.kit-green { background: #15874c; } .av.kit-purple { background: #7b3fb4; }
+.av.kit-orange { background: #c2410c; }
+.av.kit-yellow { background: #efa900; color: #3f2b00; }
+/* Words for a screen reader that a sighted player gets from the layout. */
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+      white-space: nowrap; }
 .rank { width: 18px; color: var(--faint); font-size: 12px; font-weight: 700; flex: none; }
 .sc { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 15px; }
 
@@ -141,12 +149,14 @@ body.fit .felt { height: 100%; justify-content: space-between; }
 .seg input { position: absolute; opacity: 0; width: 0; height: 0; }
 .seg span { display: flex; align-items: center; justify-content: center; min-height: 42px;
             border: 1px solid var(--bd); border-radius: 12px; background: var(--surface);
-            font-size: 13.5px; color: var(--mut); cursor: pointer; }
+            font-size: 13.5px; color: var(--mut); cursor: pointer; text-align: center;
+            line-height: 1.2; padding: 3px 6px; }
 .seg input:checked + span { border-color: var(--me); color: var(--me); font-weight: 650; }
 .seg input:focus-visible + span { outline: 2px solid var(--me); outline-offset: 2px; }
 /* Only the chosen game's rules. Without :has() both show, which is untidy and harmless. */
-.newtable:has(input[name="game"][value="snakes"]:checked) .for-uno,
-.newtable:has(input[name="game"][value="uno"]:checked) .for-snakes { display: none; }
+.newtable:has(input[name="game"]:not([value="uno"]):checked) .for-uno,
+.newtable:has(input[name="game"]:not([value="snakes"]):checked) .for-snakes,
+.newtable:has(input[name="game"]:not([value="ludo"]):checked) .for-ludo { display: none; }
 
 /* ============================================================
    THE DECK IS PEOPLE
@@ -155,106 +165,68 @@ body.fit .felt { height: 100%; justify-content: space-between; }
    with their value across their chest, and you do not play a card, you send somebody out.
    The middle of the table is whoever went out last, standing there.
 
-   A shirt number is the thing being borrowed, and it is designed for exactly this job:
-   read at a distance, at an angle, in a hurry. It also puts the value in ONE fixed place
-   on every one of them, which beats a playing card — a card prints its value three times
-   precisely because fanning a hand covers two of them. Nobody is fanned here. They stand
-   in a line and all of each of them is visible.
+   They are drawn as stickers — a flat 2D person with a big head, a thin dark line round
+   every shape and a white edge round the whole of them — so the same person reads on the
+   felt, on a white square of a board and on a dark page. See people.js.
 
    THE COLOUR IS STILL NEVER THE ONLY SIGNAL. Red and green are two of the four and about
    one man in twelve cannot separate them, so the value on the chest carries the meaning,
    the colour only agrees with it, and the colour in play is named in words underneath.
-
-   HOW THE MOULDING IS DONE, because it is four things and not one:
-     the volume      a radial gradient with a real range — nearly white to nearly black
-                     across one form, with the base colour only a band in the middle
-     the rim light   each form drawn twice, the second copy nudged up and left, which
-                     leaves a crescent of a lighter tint along the shaded side. Without it
-                     a shaded ball is a flat disc with a gradient on it
-     the contact     a hard dark line where the head sits onto the shoulders, a shadow the
-                     eyes sit in, and two floor shadows: tight and dark where it touches,
-                     wide and soft for the rest
-     hands and feet  a sphere on the end of each limb. A bare tube reads as a stick
-
-   And NO blur filters anywhere. A blur is the obvious way to soften a highlight and the
-   expensive way; with a dozen of them on a phone it is what costs the frame rate. A
-   gradient that fades to transparent does the same for nothing. The gradients themselves
-   are defined once in the page and every figure points at them.
    ============================================================ */
-.who { position: relative; display: block; width: 56px; height: 95px; flex: none;
+.who { position: relative; display: block; width: 56px; height: 87.5px; flex: none;
        border: 0; padding: 0; background: none;
        transition: transform .2s cubic-bezier(.22,.7,.3,1), filter .18s ease,
                    opacity .18s ease; }
 .who svg { display: block; width: 100%; height: 100%; overflow: visible; }
-/* Out of the light means IN SHADOW — darker, with the colour still in it. Taking the
-   saturation out instead turns a moulded figure chalky, because every stop in the gradient
-   moves at once. And it is never only the shading: one you cannot send out is also not
-   standing forward and does not answer a tap, so it is three signals, none of them colour. */
-.who.off { filter: brightness(.74) saturate(.85) contrast(1.04); opacity: .9;
-           cursor: default; }
+/* Out of the light means IN SHADOW — darker, with the colour still in it. And it is never
+   only the shading: one you cannot send out is also not standing forward, has no hand up
+   and does not answer a tap, so it is four signals, none of them colour. */
+.who.off { filter: brightness(.72) saturate(.82); cursor: default; }
 .who.on { cursor: pointer; }
-.who .shadow { opacity: 1; }
-/* The one you have just been handed, ringed, so you can see what you got. Without it a
-   draw is somebody appearing in a line of seven and a turn that may already be over. */
-.who.just::after { content: ""; position: absolute; left: 50%; bottom: 0; width: 86%;
-                   height: 86%; margin-left: -43%; border-radius: 50%;
-                   box-shadow: 0 0 0 2.5px var(--me); opacity: .55; pointer-events: none; }
+/* The one you have just been handed, ringed at the feet, so you can see what you got. */
+.who.just::after { content: ""; position: absolute; left: 50%; bottom: 1%; width: 70%;
+                   height: 12%; margin-left: -35%; border-radius: 50%;
+                   box-shadow: 0 0 0 2.5px #ffd23f, 0 0 10px #ffd23f; pointer-events: none; }
 
-/* ---------- what moves, and what does not ----------
-   Everything here animates `transform` or `opacity` and nothing else, because those are
-   the two a browser can hand to the compositor and run without laying the page out again.
-
-   And the count is kept down on purpose. Breathing used to run on EVERY figure, which on
-   a full table is fifteen separate infinite animations, each re-compositing a group of
-   forty-odd nodes for as long as the table is open. It now runs only on the one in the
-   middle and the two waiting — three instead of fifteen — and the hand gets its movement
-   from the thing it actually needs to say. */
 /* ---------- people moving ----------
-   The first attempt at this shifted each figure's whole body by a pixel and a half. On a
-   phone that is nothing: a drawing that slides very slightly is still a drawing, and the
-   table read as a row of stickers that happened to be breathing.
-
    What makes a figure look alive is its PARTS moving against each other — an arm swinging
-   while the shoulders stay put, a head turning while the body does not. So the arms and
-   the head are their own groups now, and each one turns about the joint it hangs from.
+   while the shoulders stay put, a head turning while the body does not, eyes that blink.
+   So the arms, the head and the eyes are groups of their own, each turning about the joint
+   it hangs from, each on a clock of its own drawn off the person. A crowd moving together
+   is a sprite sheet; a crowd moving separately is a crowd.
 
-   Every part is given its own length and head start, drawn off the card, so nothing on
-   the table is ever in step with anything else. That is most of the work: a crowd moving
-   together is a sprite sheet, and a crowd moving separately is a crowd. */
+   Everything here is `transform`, the one property a browser can run without laying the
+   page out again. */
 .who .armL, .who .armR, .who .head {
   transform-box: view-box;
   transition: transform .3s cubic-bezier(.22,.7,.3,1);
 }
-.who .armL { transform-origin: 21.6px 33.5px; }
-.who .armR { transform-origin: 42.4px 33.5px; }
-.who .head { transform-origin: 32px 29px; }
+.who .armL { transform-origin: 18.5px 49px; }
+.who .armR { transform-origin: 45.5px 49px; }
+.who .head { transform-origin: 32px 44px; }
+.who .body { transform-box: view-box; transform-origin: 32px 93px; }
+.who .eyes { transform-box: fill-box; transform-origin: 50% 50%; }
 
-/* These were too slow and too shy to count. One of them held perfectly still for
-   sixty-two per cent of a twelve second cycle and then flicked — which is about two
-   seconds of movement in every twelve, and reads as a drawing that occasionally glitches
-   rather than as somebody standing there. Sampling sixty frames of it caught one single
-   position and called the arms motionless, which they very nearly were.
-
-   Everything now moves the whole way through its cycle, the cycles are two to four
-   seconds rather than eight to twelve, and the amplitudes are large enough to see on a
-   phone held at arm's length. */
 @keyframes weight { 0%, 100% { transform: none; }
-                    50%      { transform: translateY(-2.6px) rotate(.8deg); } }
+                    50%      { transform: translateY(-1.6px) rotate(.8deg); } }
 @keyframes swing  { 0%, 100% { transform: rotate(-11deg); }
                     50%      { transform: rotate(17deg); } }
 @keyframes stir   { 0%, 100% { transform: rotate(-4deg); }
                     35%      { transform: rotate(-22deg); }
                     70%      { transform: rotate(9deg); } }
 @keyframes glance { 0%, 100% { transform: rotate(-1deg); }
-                    30%      { transform: rotate(-9deg) translateX(-1.4px); }
-                    68%      { transform: rotate(8deg) translateX(1.4px); } }
+                    30%      { transform: rotate(-8deg) translateX(-1.2px); }
+                    68%      { transform: rotate(7deg) translateX(1.2px); } }
 @keyframes nod    { 0%, 100% { transform: rotate(-1deg); }
-                    35%      { transform: rotate(7deg) translateY(1.6px); }
+                    35%      { transform: rotate(6deg) translateY(1.2px); }
                     70%      { transform: rotate(-3deg); } }
+/* A blink is a fifth of a second in every four or five, and it is the single cheapest
+   thing that makes a drawing look back at you. Stepped, so it is shut or open and never
+   half-way. */
+@keyframes blink  { 0%, 95% { transform: none; } 96%, 100% { transform: scaleY(.12); } }
 
-/* Everybody shifts their weight and swings an arm; half of them also move their head.
-   Each on its own clock, so no two of them are ever in step. */
 .body { animation: weight var(--beat, 3s) ease-in-out var(--off, 0s) infinite; }
+.who .eyes { animation: blink calc(var(--beat, 3s) * 1.6) step-end var(--off, 0s) infinite; }
 .who .armL { animation: swing calc(var(--beat, 3s) * 1.15)
              ease-in-out var(--off, 0s) infinite; }
 .who[data-idle="2"] .armL, .who[data-idle="3"] .armL { animation-name: stir; }
@@ -264,119 +236,38 @@ body.fit .felt { height: 100%; justify-content: space-between; }
                             ease-in-out var(--off, 0s) infinite; }
 
 /* The one in the middle is on their own, waiting for whoever comes next, so they call
-   somebody over. It is the same arm the hand uses to say "you can send me out", which is
-   the right borrowing: both of them mean come on. */
+   somebody over. It is the same arm the hand uses to say "you can send me out". */
 @keyframes beckon { 0%, 55%, 100% { transform: rotate(-112deg); }
                     70%           { transform: rotate(-142deg); }
                     85%           { transform: rotate(-104deg); } }
 .played .who .armR:not(.busy) { animation: beckon 2.6s ease-in-out infinite; }
 
-/* Whoever you can send out puts their hand up. It is the fourth signal that is not
-   colour, after the value, the shading and the tap doing nothing — and the one you can
-   read across the room. One rotation on one group; no redraw. */
+/* Whoever you can send out puts their hand up. One rotation on one group; no redraw. */
 .line .who.on .armR { animation: none; transform: rotate(-144deg); }
 
-/* ---------- the table ----------
-   One perspective for the whole felt. The floor is tilted away from you and everybody on
-   it is drawn upright, which is what makes them people standing on a surface rather than
-   stickers lying on one. */
-.felt { position: relative; display: flex; flex-direction: column; gap: 2px; overflow: hidden;
-        padding-top: 4px; perspective: 1000px; perspective-origin: 50% 38%; }
-.floor { position: absolute; left: 50%; top: 2%; width: 150%; height: 78%; margin-left: -75%;
-         border-radius: 50%; background: radial-gradient(ellipse at 50% 36%, var(--surface),
-         var(--soft) 66%); border: 1px solid var(--bd); z-index: 0;
-         box-shadow: inset 0 0 0 8px rgba(125,135,155,.08),
-                     0 20px 44px rgba(17,22,31,.06);
-         transform: rotateX(68deg) translateZ(-40px); pointer-events: none; }
-/* The floor is absolutely positioned and the rest of the table is not, so without this it
-   paints OVER the line telling you whose turn it is. */
-.opps, .middle, .clock, .said, .line, .acts { position: relative; z-index: 1; }
-
-/* The colour in play, as the light the one in the middle is standing in. */
-/* The colour in play, as the light the one in the middle is standing in. Weaker than it
-   wants to be, and smaller: the mockup's felt was a third of a screen and this one is most
-   of one, so the same circle at the same strength turned the whole table pink and took the
-   moulding off every figure on it. It is light on a surface, not a dye in the baize. */
-.wash { position: absolute; left: 50%; top: 20%; width: 210px; height: 210px;
-        margin-left: -105px; border-radius: 50%; opacity: .17; filter: blur(26px);
-        pointer-events: none; z-index: 0;
-        transition: background .22s ease, opacity .22s ease; }
-.wash.c-r { background: var(--r); } .wash.c-y { background: var(--y); }
-.wash.c-g { background: var(--g); } .wash.c-b { background: var(--b); }
-.wash.c-w { background: conic-gradient(var(--r), var(--y), var(--g), var(--b), var(--r));
-            opacity: .34; }
-
-/* ---------- who else is at the table ----------
-   A name and a number, and nothing more. All the drawing went into the deck, and two kinds
-   of person on one screen — the ones you are playing and the ones you are playing WITH —
-   would be one kind too many to tell apart at a glance. */
-.opps { display: flex; justify-content: center; flex-wrap: wrap; gap: 7px; padding: 2px 4px 0; }
-.opp { display: flex; align-items: center; gap: 7px; padding: 5px 11px 5px 5px;
-       border-radius: 999px; background: var(--surface); border: 1px solid var(--bd);
-       font-size: 12.5px; transition: border-color .18s ease, background .18s ease; }
-.opp .av { width: 26px; height: 26px; border-radius: 9px; font-size: 11px;
-           background: var(--soft); color: var(--mut); }
-.opp .nm { font-weight: 600; }
-.opp .ct { color: var(--mut); font-variant-numeric: tabular-nums; font-size: 11.5px; }
-.opp.turn { border-color: var(--me); background: var(--me-soft); }
-.opp.turn .av { background: var(--me); color: #fff; }
-.opp .uno { font-size: 10px; font-weight: 800; letter-spacing: .08em; color: #fff;
-            background: var(--bad); padding: 2px 6px; border-radius: 999px; }
-
-/* ---------- the middle of the floor ---------- */
-.middle { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center;
-          gap: 26px; padding: 8px 0 0; transform-style: preserve-3d; }
-.spot { display: grid; place-items: center; gap: 5px; transform-style: preserve-3d; }
-.spot .lab { font-size: 11px; color: var(--mut); font-variant-numeric: tabular-nums; }
-
-/* Whoever went out last stands in the middle, with the last two behind them. */
-.played { position: relative; display: grid; place-items: end center; }
-.played .who { width: 78px; height: 132px; }
-/* The ones not dealt yet, waiting with their backs to you. Two of them: each has hands and
-   feet, and three overlapping read as one animal with a lot of limbs. The number underneath
-   says how many there really are. */
-.queue { position: relative; width: 78px; height: 132px; border: 0; background: none;
-         padding: 0; cursor: pointer; transform-style: preserve-3d; }
-.queue[disabled] { cursor: default; opacity: .55; }
-.queue .who { position: absolute; left: 0; bottom: 0; width: 56px; height: 95px;
-              transform-origin: 50% 100%; }
-/* The one standing behind is lighter, the way anything further off is. Without it two
-   figures in the same grey, overlapping, are one shape with two heads. */
-.queue .who:first-child { filter: brightness(1.14) saturate(.85); }
-@keyframes called { 40% { transform: translateY(-8px) scale(1.05); } }
-.queue.calling .who { animation: called .3s ease; }
-
 /* ---------- the two who are waiting ----------
-   They dance. Not much of one — a step each way and their arms up — but it is a dance,
-   and it is the only part of this table that is nobody's turn and nobody's information.
-   They are drawn with their backs turned and in grey, so it gives away nothing about what
-   the deck is about to hand anybody. */
+   They hold hands and dance — a step each way — with their backs to you and in grey, so
+   they give away nothing about what the deck is about to hand anybody. */
 @keyframes stepLeft  { 0%, 100% { transform: translateX(0) rotate(-2deg); }
-                       50%      { transform: translateX(3.5px) rotate(3deg); } }
+                       50%      { transform: translateX(3px) rotate(3deg); } }
 @keyframes stepRight { 0%, 100% { transform: translateX(0) rotate(2deg); }
-                       50%      { transform: translateX(-3.5px) rotate(-3deg); } }
-@keyframes armUpL    { 0%, 100% { transform: rotate(-18deg); }
-                       50%      { transform: rotate(-54deg); } }
-@keyframes armUpR    { 0%, 100% { transform: rotate(16deg); }
-                       50%      { transform: rotate(50deg); } }
+                       50%      { transform: translateX(-3px) rotate(-3deg); } }
 .queue .who:first-child .body { animation: stepLeft 2.4s ease-in-out infinite; }
-.queue .who:last-of-type .body { animation: stepRight 2.4s ease-in-out infinite; }
-.queue .who:first-child .armR { animation: armUpR 2.4s ease-in-out infinite; }
-.queue .who:last-of-type .armL { animation: armUpL 2.4s ease-in-out infinite; }
+.queue .who:nth-child(2) .body { animation: stepRight 2.4s ease-in-out infinite; }
 
-/* The two leaning in. A degree and a half each, which is nothing and reads as plenty. */
+/* The two leaning in. */
 .line .who[data-courting="left"] { z-index: 2; }
-.line .who[data-courting="left"] .body { animation: none; transform: rotate(2.6deg); }
-.line .who[data-courting="right"] .body { animation: none; transform: rotate(-2.6deg); }
+.line .who[data-courting="left"] .body { animation: none; transform: rotate(3deg); }
+.line .who[data-courting="right"] .body { animation: none; transform: rotate(-3deg); }
 .line .who[data-courting] { transition: transform .4s ease; }
 
-/* The quietest thing on the table. One element, one slow loop of two properties. */
-.heart { position: absolute; left: 50%; top: 6%; width: 9px; height: 9px;
+/* A heart, the quietest thing on the table. One element, one slow loop of two properties. */
+.heart { position: absolute; left: 50%; top: 4%; width: 9px; height: 9px;
          margin-left: -17px; pointer-events: none; opacity: 0;
-         background: var(--bad); border-radius: 50% 50% 0 0;
+         background: #ff4d6d; border-radius: 50% 50% 0 0;
          transform: rotate(-45deg); z-index: 3;
          animation: adore 7s ease-in-out var(--off, 0s) infinite; }
-.queue .heart { margin-left: calc(-17px + var(--lean, 0px)); }
+.queue .heart { margin-left: calc(-6px + var(--lean, 0px)); }
 .line .heart { left: auto; right: -10px; top: 2px; margin-left: 0; width: 8px; height: 8px; }
 .line .heart::before, .line .heart::after { width: 8px; height: 8px; }
 .line .heart::before { top: -4px; } .line .heart::after { right: -4px; }
@@ -386,88 +277,149 @@ body.fit .felt { height: 100%; justify-content: space-between; }
 .heart::after { top: 0; right: -4.5px; }
 @keyframes adore {
   0%, 58%, 100% { opacity: 0; transform: rotate(-45deg) translate(0, 0) scale(.5); }
-  70%           { opacity: .9; transform: rotate(-45deg) translate(2px, -2px) scale(1); }
+  70%           { opacity: .95; transform: rotate(-45deg) translate(2px, -2px) scale(1); }
   96%           { opacity: 0; transform: rotate(-45deg) translate(9px, -9px) scale(.85); }
 }
 
-/* The turn clock: a hairline that drains, under the table where your eyes already are. No
-   number — watching a number is not the same as noticing. */
-/* The clock is as loud as it is urgent, and no louder.
+/* ============================================================
+   THE TABLE
 
-   It used to drain at full accent across most of the width, directly above the sentence
-   that says whose turn it is — which made the loudest thing on the table a countdown
-   rather than the thing you are supposed to do about it. There should be exactly one
-   event on a screen and everything energetic should extend it; a bar shouting over the
-   instruction is two events arguing.
+   A round table seen from your chair, the way card games on a phone are laid out and for
+   the reason they are: the people you play are across from you, the pile is in the middle
+   where every eye goes, and your own hand is the nearest thing to your thumb.
 
-   So: somebody else's clock is a hairline you can ignore, yours is the accent, and the
-   last few seconds are red. The information is identical. Only the volume moved. */
-.clock { height: 3px; margin: 10px 46px 0; border-radius: 3px; background: var(--bd); }
-/* Drained by scaling, not by resizing. A width transition is the obvious way to do a
-   progress bar and the expensive way: width is a layout property, so every frame of a
-   one-second transition re-lays the page out — and this one restarts every second for as
-   long as the game is open. transform is the one a browser can hand to the compositor,
-   and the bar looks identical. */
-.clock i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 3px;
+   The felt and its wooden edge are the same in light and dark: it is a table, not a page,
+   and the colours on it were chosen against green.
+   ============================================================ */
+/* Every table is a screen of its own: the arrow at the top goes back to Tables, and the
+   bar at the bottom was fifty-eight pixels taken from the table on every phone. */
+body.fit .nav { display: none; }
+#play { position: relative; }
+body.fit #play { display: flex; flex-direction: column; }
+.felt { position: relative; flex: 1; min-height: 232px; margin: 2px 2px 0;
+        border-radius: 46% / 30%; border: 7px solid #9a6331;
+        background: radial-gradient(ellipse at 50% 44%, #43b462 0, #34a052 40%,
+                    #278643 74%, #1f733a 100%);
+        box-shadow: inset 0 0 0 3px rgba(0,0,0,.12), inset 0 14px 34px rgba(0,0,0,.2),
+                    0 6px 0 #6d4220, 0 14px 28px rgba(17,22,31,.2); }
+/* A faint ring printed on the felt, the way a real card table has one. */
+.felt::before { content: ""; position: absolute; left: 14%; right: 14%; top: 24%; bottom: 20%;
+                border-radius: 50%; border: 2px solid rgba(255,255,255,.1); pointer-events: none; }
+body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .centre { min-width: 0; }
+
+/* ---------- everybody else ----------
+   A face, a name plate and how many they are holding. Placed round the far side of the
+   felt in the order play reaches them, so the next one is on your left as it would be. */
+.seat { position: absolute; transform: translate(-50%, -50%); display: grid;
+        justify-items: center; gap: 3px; z-index: 2; --tile: 46px; }
+.tile { position: relative; width: var(--tile); height: var(--tile); border-radius: 13px;
+        background: var(--seat-bg, #ffe39a); border: 3px solid #ffffff;
+        box-shadow: 0 3px 0 rgba(0,0,0,.22); }
+.tile svg { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 10px; }
+/* The time they have left, drained round the edge of their face: whose turn it is and how
+   long they have, in the one place everybody is already looking. */
+.tile::before { content: ""; position: absolute; inset: -7px; border-radius: 17px;
+                z-index: -1; opacity: 0;
+                background: conic-gradient(#ffd23f calc(var(--t, 1) * 360deg),
+                                           rgba(255,255,255,.22) 0); }
+.turn .tile::before { opacity: 1; }
+.turn .tile { box-shadow: 0 0 0 2px #ffd23f, 0 0 16px rgba(255,210,63,.75); }
+@keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+.turn .tile { animation: bob 1.1s ease-in-out infinite; }
+.plate { max-width: 86px; padding: 2px 9px; border-radius: 999px; font-size: 11.5px;
+         font-weight: 700; color: #fff; background: var(--seat-ink, #1560bd); white-space: nowrap;
+         overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 0 rgba(0,0,0,.25); }
+/* How many they are holding, as a little card in the corner of their face. */
+.count { position: absolute; right: -9px; top: -7px; min-width: 19px; height: 24px;
+         padding: 0 4px; border-radius: 5px; background: #ffffff; color: #1b1f2a;
+         font-size: 12px; font-weight: 800; display: grid; place-items: center;
+         font-variant-numeric: tabular-nums;
+         box-shadow: 0 0 0 1.5px #2b2433, 0 2px 0 rgba(0,0,0,.25); }
+.count.uno { background: var(--bad); color: #fff; font-size: 9.5px; letter-spacing: .04em; }
+/* Each seat's own colour, for its face and its name plate. Plate ink measured against
+   white text at 4.5:1 or better. */
+.seat-kit-red { --seat-bg: #ffd6dc; --seat-ink: #cf1b33; }
+.seat-kit-yellow { --seat-bg: #ffeeb8; --seat-ink: #8a5f00; }
+.seat-kit-blue { --seat-bg: #d5e5ff; --seat-ink: #1560bd; }
+.seat-kit-green { --seat-bg: #d1f0dd; --seat-ink: #15874c; }
+.seat-kit-purple { --seat-bg: #eadcff; --seat-ink: #7b3fb4; }
+.seat-kit-orange { --seat-bg: #ffe0cc; --seat-ink: #c2410c; }
+
+/* ---------- the middle ----------
+   Whoever went out last, standing inside a ring of two arrows. The ring turns the way
+   play is going and wears the colour in play; the colour is ALSO named in words under it,
+   because the ring alone is a colour and red and green are two of the four. */
+.centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+          display: grid; justify-items: center; z-index: 1; --pile: 64px; }
+.ring { position: absolute; left: 50%; top: 43%; width: calc(var(--pile) * 2.15);
+        height: calc(var(--pile) * 2.15); margin: calc(var(--pile) * -1.075) 0 0
+        calc(var(--pile) * -1.075); pointer-events: none; color: #ffffff; }
+.ring svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 5.5;
+            stroke-linecap: round; stroke-linejoin: round; overflow: visible;
+            filter: drop-shadow(0 2px 0 rgba(0,0,0,.22));
+            animation: turning 14s linear infinite; }
+.ring.ccw { transform: scaleX(-1); }
+@keyframes turning { to { transform: rotate(360deg); } }
+.ring.c-r { color: #ff4d5e; } .ring.c-y { color: #ffd23f; }
+.ring.c-g { color: #7dffa8; } .ring.c-b { color: #6fb0ff; }
+.played { position: relative; display: grid; place-items: end center; min-height: 10px; }
+.played .who { width: var(--pile); height: calc(var(--pile) * 1.5625); }
+.centre .lab { margin-top: 12px; font-size: 11px; font-weight: 700; color: #ffffff;
+               text-transform: capitalize; padding: 1px 9px; border-radius: 999px;
+               background: rgba(0,0,0,.28); }
+
+/* The near corners: you on the left, the ones still waiting on the right. */
+.spot { position: absolute; display: grid; justify-items: center; gap: 3px; z-index: 2; }
+.spot.mine { left: 7%; bottom: 7%; --tile: 46px; }
+.spot.drawn { right: 7%; bottom: 5%; }
+.spot .lab { font-size: 11px; font-weight: 700; color: #ffffff; padding: 1px 8px;
+             border-radius: 999px; background: rgba(0,0,0,.28);
+             font-variant-numeric: tabular-nums; }
+.queue { position: relative; width: 72px; height: 76px; border: 0; background: none;
+         padding: 0; cursor: pointer; }
+.queue[disabled] { cursor: default; }
+.queue .who { position: absolute; bottom: 0; width: 44px; height: 68.75px; }
+.queue .who:first-child { left: 0; }
+.queue .who:nth-child(2) { right: 0; }
+@keyframes called { 40% { transform: translateY(-8px) scale(1.05); } }
+.queue.calling .who { animation: called .3s ease; }
+
+/* ---------- the turn clock ----------
+   Your own is the accent, somebody else's is a hairline, the last few seconds are red.
+   Drained by scaling rather than resizing, so it never lays the page out. */
+.clock { position: relative; height: 4px; margin: 9px 46px 0; border-radius: 4px;
+         background: var(--bd); }
+.clock i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; border-radius: 4px;
            background: var(--bd); filter: brightness(.92);
            transform-origin: left center;
            transition: transform 1s linear, background .25s ease; }
 .clock.mine i { background: var(--me); filter: none; }
 .clock.low i { background: var(--bad); filter: none; }
 
-/* And the sentence is the event when the event is yours. It was grey while the name of
-   whoever you are waiting for was the only thing in full ink — the quiet state shouting
-   and the loud one whispering, exactly the wrong way round. */
-.said { text-align: center; font-size: 12.5px; color: var(--mut); margin-top: 8px;
+.said { text-align: center; font-size: 12.5px; color: var(--mut); margin: 7px 0 0;
         min-height: 19px; padding: 0 16px; transition: color .2s ease; }
 .said b { color: var(--ink); font-weight: 650; }
 .said.mine { color: var(--ink); font-weight: 600; }
 
 /* ---------- the ones you are holding ----------
-   They stand in a line at the front, every one of them whole. This is what a fan of cards
-   cannot do: a fan hides two of the three places a card prints its value, and here nothing
-   is covering anything. */
-/* `--ideal` is how wide each of them would like to be on this screen; the script makes
-   them narrower when a hand has grown too big for that. Height follows from the drawing's
-   own proportions rather than being set twice and drifting. */
-/* It wraps as a last resort. Below about 34 pixels the value stops being readable, so
-   when a hand grows past what one row can hold at that size the line takes a second row
-   rather than making everybody too small to read — which is what a hand of cards does
-   when it gets big, and it keeps every one of them whole and on the screen. */
-.line { display: flex; flex-wrap: wrap; justify-content: center; align-items: flex-end;
-        align-content: flex-end; min-height: 104px;
-        padding: 4px 8px 2px; transform-style: preserve-3d; --ideal: 56px; }
-/* Width AND height, both set by the script. `aspect-ratio` with `height:auto` left the
-   height for the layout to work out, and under the table's perspective each figure then
-   projected to a slightly different size depending on how far it sat from the vanishing
-   point — a row that was perfectly aligned in layout rendered as a staircase climbing off
-   the top of the screen. Two explicit numbers cannot do that. */
+   They stand along the near edge of the table, every one of them whole: a fan of cards
+   hides two of the three places a card prints its value, and nothing here covers anything.
+   `--ideal` is how wide each would like to be; the script narrows them when a hand has
+   grown too big for that, and wraps to a second row before anybody gets too small. */
+.line { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center;
+        align-items: flex-end; align-content: flex-end; min-height: 100px;
+        margin-top: 2px; padding: 12px 8px 2px; --ideal: 56px; }
 .line .who { width: var(--ideal); }
-/* A flex item will not shrink below the width of its own contents, and seven people side
-   by side are wider than a phone. Without this the hand pushed the whole page out to 436
-   pixels on a 390 pixel screen — and then the measuring that closes the line up measured
-   the pushed-out width, decided there was room to spare, and left them spread. A feedback
-   loop: the overflow hid the overflow.
-
-   The overlap below is the floor under that. The measuring can only ever close them up
-   further, so even before a single line of script has run the line is no wider than the
-   screen it is on. */
-body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .middle { min-width: 0; }
 .line .who + .who { margin-left: -14px; }
 .line .who.on:active { transform: translateY(-15px); }
-/* While a move is in the air. Nothing is pretended to have happened — the one you tapped
-   is simply standing up, and the rest of the table stops answering so a second tap cannot
-   queue behind the first. */
-#table.sending .who.on, #table.sending .queue, #table.sending .acts .btn {
+/* While a move is in the air nothing is pretended to have happened: the one you tapped is
+   standing up, and the rest of the table stops answering so a second tap cannot queue. */
+#table.sending .who.on, #table.sending .queue, #table.sending .acts button {
   pointer-events: none;
 }
 #table.sending .said { opacity: .55; }
 
-/* Sent out: straight up from exactly where they were standing, and gone. It used to be
-   an arc across to the middle, which meant working out where the middle was and flying
-   them over the top of everybody else — and the one in the middle has already changed by
-   then, so they were landing on somebody who was not there. Rising in place says the same
-   thing, needs no measurement, and never crosses anything. */
+/* Sent out: straight up from exactly where they were standing, and gone. */
 @keyframes stepOut {
   from { transform: var(--from); opacity: 1; }
   40%  { opacity: 1; }
@@ -480,24 +432,34 @@ body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .middle { min-wid
                     to { transform: var(--to); opacity: 1; } }
 .who.joining { animation: joinIn .42s cubic-bezier(.2,.8,.3,1) backwards; }
 
-/* The round ending. Whoever went out last is standing in the middle of the table one
-   moment and heading the result screen the next, and they are the same person — so they
-   travel, rather than the table being replaced by a different picture of them.
-
-   A boundary where nothing survives reads as a slide even when both sides of it are
-   animated. This is the one boundary in the game worth carrying: it is the moment
-   somebody won. */
+/* The winner travels from the table to the head of the result screen. */
 @keyframes arrive { from { transform: var(--from); } to { transform: none; } }
 .who.arriving { animation: arrive .5s cubic-bezier(.2,.8,.3,1) backwards; }
 
-.acts { display: flex; gap: 10px; padding: 4px 16px 0; }
-/* "Step away" and "End the table" were 18 pixels tall, under the 24x24 that WCAG 2.2
-   §2.5.8 asks of a pointer target — and these two are the ones you reach for in a hurry,
-   with a thumb, usually because something has gone wrong. The type stays the same size;
-   the box around it grows. */
+/* ---------- the buttons under your hand ---------- */
+.acts { display: flex; align-items: center; gap: 12px; padding: 4px 16px 0; }
+.acts .btn { flex: 1; }
+/* UNO is a race, so it is the one round red button on the screen, big enough to slap. It
+   lights when it can be pressed — two in your hand, or somebody else caught short — and is
+   a dull disc the rest of the time, so the light itself is the news. */
+.uno-btn { flex: none; width: 64px; height: 64px; border-radius: 50%; border: 0;
+           font: 900 15px/1 var(--font); letter-spacing: .02em; color: #fff; cursor: pointer;
+           background: radial-gradient(circle at 50% 38%, #ff5a5a 0, #e0243f 55%, #b5122a 100%);
+           box-shadow: inset 0 -4px 0 rgba(0,0,0,.25), 0 4px 0 #8e0f22,
+                       0 8px 16px rgba(224,36,63,.35);
+           text-shadow: 0 2px 0 rgba(0,0,0,.3); }
+.uno-btn:active { transform: translateY(3px);
+                  box-shadow: inset 0 -2px 0 rgba(0,0,0,.25), 0 1px 0 #8e0f22; }
+.uno-btn[disabled] { background: var(--soft); color: var(--mut); cursor: default;
+                     box-shadow: inset 0 0 0 2px var(--bd); text-shadow: none; }
+@keyframes shout { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+.uno-btn.live { animation: shout .8s ease-in-out infinite; }
+.btn.go { background: #15803d; box-shadow: 0 4px 0 #0f5c2c; }
+.btn.go:active { transform: translateY(3px); box-shadow: 0 1px 0 #0f5c2c; }
+/* "Step away" and "End the table" are the ones reached for in a hurry; the type stays
+   small, the box round it grows to a pointer target's minimum. */
 .link-ish { background: none; border: 0; padding: 4px 8px; margin: -4px 0; min-height: 24px;
             color: var(--mut); font-size: 12px; text-decoration: underline; cursor: pointer; }
-.acts .btn { flex: 1; }
 
 /* ---------- sheets ---------- */
 .scrim { position: fixed; inset: 0; background: rgba(12,15,22,.34); z-index: 40; }
@@ -513,53 +475,63 @@ body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .middle { min-wid
 .pick .c-r { background: var(--r); } .pick .c-y { background: var(--y); color: #3a2800; }
 .pick .c-g { background: var(--g); } .pick .c-b { background: var(--b); }
 
-.won { display: grid; place-items: center; gap: 4px; padding: 22px 0 12px; }
-.won .big { font-size: 23px; font-weight: 700; letter-spacing: -.02em; }
-.won .who { width: 84px; height: 142px; }
-
-/* The gradients live in the page once and every figure points at them. */
-.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
-
+/* ---------- somebody won ----------
+   The word first, big and bright, the way a game says it; then the winner on a little
+   podium with both arms up; then the table; then the one button that matters, in green.
+   Shared by every game in the module. */
+.won { display: grid; place-items: center; gap: 4px; padding: 14px 0 8px; }
+.won .big { font-size: 21px; font-weight: 750; letter-spacing: -.02em; text-align: center; }
+.win-word { font: 900 44px/1 var(--font); letter-spacing: .02em; color: #ffd23f;
+            text-transform: uppercase; text-align: center;
+            -webkit-text-stroke: 2px #6b3f00; paint-order: stroke fill;
+            text-shadow: 0 4px 0 #6b3f00, 0 8px 18px rgba(0,0,0,.2); }
+.win-word.lost { color: #e9ecf4; -webkit-text-stroke-color: #3a4152;
+                 text-shadow: 0 4px 0 #3a4152; font-size: 32px; }
+@keyframes pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.12); }
+                 100% { transform: scale(1); opacity: 1; } }
+.win-word { animation: pop .5s cubic-bezier(.2,.8,.3,1) backwards; }
+.podium { position: relative; padding: 10px 26px 4px; }
+.podium::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -4px;
+                 height: 18px; border-radius: 50%; background: #ffd23f;
+                 box-shadow: 0 4px 0 #c99a00; z-index: -1; }
+.won .who { width: 76px; height: 118.75px; }
+.won .who .armR { animation: none; transform: rotate(-128deg); }
+.won .who .armL { animation: none; transform: rotate(128deg); }
 
 /* ---------- the size of everybody ----------
-   These sat at the top of the file, where the plain `.who` and `.queue` rules a hundred
-   lines below them won on source order alone. Every phone got the same 56-pixel figures:
-   a 568-pixel SE had 19 pixels of table to spare, and a 932-pixel Pro Max had 383 — which
-   is two fifths of a large screen doing nothing while the card everybody has to read sat
-   at 78 pixels. A bigger phone should buy a bigger table, not more emptiness.
-
-   Down here they are the last word, which is what they were always meant to be. */
+   Last in the file, so they are the last word. A bigger phone buys a bigger table, not
+   more emptiness. */
 @media (max-height: 700px) {
-  .played .who { width: 64px; height: 114px; }
-  .queue { width: 64px; height: 114px; } .queue .who { width: 48px; height: 85px; }
-  .line { min-height: 84px; --ideal: 50px; }
-  .middle { padding: 4px 0 0; } .btn { min-height: 46px; }
+  .seat, .spot.mine { --tile: 38px; }
+  .plate { font-size: 10.5px; max-width: 72px; }
+  .centre { --pile: 50px; }
+  .queue { width: 60px; height: 62px; } .queue .who { width: 36px; height: 56.25px; }
+  .line { min-height: 80px; --ideal: 48px; }
+  .btn { min-height: 46px; } .uno-btn { width: 54px; height: 54px; font-size: 13px; }
 }
 @media (min-height: 820px) {
-  .played .who { width: 100px; height: 178px; }
-  .queue { width: 100px; height: 178px; } .queue .who { width: 72px; height: 128px; }
-  .line { min-height: 132px; --ideal: 72px; }
+  .seat, .spot.mine { --tile: 52px; }
+  .centre { --pile: 76px; }
+  .queue { width: 84px; height: 88px; } .queue .who { width: 50px; height: 78.13px; }
+  .line { min-height: 124px; --ideal: 68px; }
 }
 @media (min-height: 900px) {
-  .played .who { width: 112px; height: 200px; }
-  .queue { width: 112px; height: 200px; } .queue .who { width: 80px; height: 142px; }
-  .line { min-height: 146px; --ideal: 78px; }
+  .centre { --pile: 84px; }
+  .line { min-height: 136px; --ideal: 74px; }
 }
 
 /* One block, so there is one place to look. Everything still changes — instantly — and the
-   game is identical to play.
-
-   The table goes FLAT here as well as still. Depth on a screen is made of motion as much as
-   of perspective, and somebody who has asked for less movement has usually asked because
-   movement makes them unwell; leaving the perspective on and removing only the animation
-   keeps the part that does it. */
+   game is identical to play. */
 @media (prefers-reduced-motion: reduce) {
-  .wash, .clock i, .sw, .sw i, .opp { transition: none; }
+  .clock i, .sw, .sw i, .tile { transition: none; }
   /* Everything inside a figure, whatever it is and whenever it was added: the arms, the
-     head, the body, the hearts — and the tenth animation somebody adds next year without
-     reading this far. A list of selectors here is a list that rots; a blanket is not. */
+     head, the eyes, the body, the hearts — and the tenth animation somebody adds next year
+     without reading this far. A list of selectors here is a list that rots; a blanket is
+     not. */
   .who, .who *, .heart { animation: none !important; transition: none !important; }
   .heart { opacity: .7; transform: rotate(-45deg); }
-  .felt { perspective: none; }
-  .floor { display: none; }
+  /* And everything on the table round them that moves on its own. */
+  .ring svg, .turn .tile, .uno-btn.live, .win-word, .queue.calling .who {
+    animation: none !important;
+  }
 }

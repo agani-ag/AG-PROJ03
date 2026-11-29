@@ -2,7 +2,8 @@
 {% block title %}Table {{ room.code }}{% endblock %}
 {% comment %}The board is the viewport, like the card table: nothing on it is worth a scroll.{% endcomment %}
 {% block body_class %}fit snakes-page{% endblock %}
-{% block head %}<link rel="stylesheet" href="{% static_v 'games/snakes.css' %}">{% endblock %}
+{% block head %}<link rel="stylesheet" href="{% static_v 'games/board.css' %}">
+<link rel="stylesheet" href="{% static_v 'games/snakes.css' %}">{% endblock %}
 
 {% block topbar %}
 <a class="rb" href="{% url 'games_home' %}" aria-label="Back"><svg class="ic"><use href="#g-back"/></svg></a>
@@ -18,7 +19,7 @@ poll, and the page ships with the state it was rendered from so there is no empt
 The root is #snakes, not #table, so the card table's script finds nothing of its own here
 and leaves the page alone.
 {% endcomment %}
-<div id="snakes"
+<div id="snakes" class="game"
      data-poll="{% url 'games_poll' room.code %}"
      data-move="{% url 'games_move' room.code %}"
      data-boot="{{ boot }}">
@@ -94,7 +95,7 @@ and leaves the page alone.
     and the sentence below says what just happened, and between them that is the game.
     {% endcomment %}
     <div class="boardbox" id="boardbox">
-      <div class="board" id="board" aria-hidden="true">
+      <div class="board snakes-board" id="board" aria-hidden="true">
         <div class="cells" id="cells"></div>
         <svg class="lines" id="lines" viewBox="0 0 10 10"></svg>
         <div class="start">Start</div>
@@ -129,7 +130,8 @@ and leaves the page alone.
   <!-- somebody reached 100 -->
   <div id="over" class="stack" hidden>
     <div class="won">
-      <div id="over-card"></div>
+      <div class="win-word" id="over-title">Round over</div>
+      <div class="podium"><div id="over-card"></div></div>
       <div class="big" id="over-who" style="margin-top:14px">Round over</div>
       <div class="sub" id="over-score"></div>
     </div>
@@ -137,7 +139,7 @@ and leaves the page alone.
     {% if room.host_id == player.pk %}
     <form method="POST" action="{% url 'games_seat' room.code %}">
       {% csrf_token %}
-      <button class="btn" type="submit" name="what" value="again">Play again</button>
+      <button class="btn go" type="submit" name="what" value="again">Play again</button>
     </form>
     <form method="POST" action="{% url 'games_seat' room.code %}">{% csrf_token %}
       <button class="btn ghost" type="submit" name="what" value="end">Close this table</button>

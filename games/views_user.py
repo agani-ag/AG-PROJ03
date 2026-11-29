@@ -29,6 +29,7 @@ from .uno import deck
 TABLE_TEMPLATES = {
     'uno': 'games/user/room.html',
     'snakes': 'games/user/room_snakes.html',
+    'ludo': 'games/user/room_ludo.html',
 }
 
 
@@ -101,7 +102,10 @@ def new_room(request):
     g = registry.of(request.POST.get('game'))
     # Every game's switches are in the form, because they sit side by side in it; only the
     # chosen game's are read, so a switch that belongs to the other one cannot leak in.
-    options = {name: bool(request.POST.get(name)) for name in g.DEFAULTS}
+    # Two games can have a switch of the same name — a six rolls again, on a board and in
+    # Ludo — so a game whose switches would collide carries its own prefix on this form.
+    prefix = getattr(g, 'FORM_PREFIX', '')
+    options = {name: bool(request.POST.get(prefix + name)) for name in g.DEFAULTS}
     try:
         target = int(request.POST.get(g.KEY + '_target') or request.POST.get('target') or 0)
     except ValueError:
@@ -154,7 +158,7 @@ def room(request, code):
         'options': g.options(room.options),
         'targets': g.TARGETS,
         'seat_count': room.seats.count(),
-        'max_seats': service.MAX_SEATS,
+        'max_seats': registry.max_seats(room, service.MAX_SEATS),
     }
     if g.KEY == 'uno':
         # The hundred and eight, once, so the page can draw any of them by number.

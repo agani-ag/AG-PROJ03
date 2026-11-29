@@ -41,8 +41,9 @@ Joining sits above making, because being read a code is much the commoner of the
     <div class="seg" role="radiogroup" aria-label="Which game">
         <label><input type="radio" name="game" value="uno" checked><span>UNO</span></label>
         <label><input type="radio" name="game" value="snakes"><span>Snakes &amp; Ladders</span></label>
+        <label><input type="radio" name="game" value="ludo"><span>Ludo</span></label>
     </div>
-    <p class="tiny">Two to six playing. You get a code to share.</p>
+    <p class="tiny">Two to six playing, four at Ludo. You get a code to share.</p>
 
     {% comment %}
     The four arguments and the target live behind this, and the reason is that the button
@@ -111,6 +112,37 @@ Joining sits above making, because being read a code is much the commoner of the
                 <label><input type="radio" name="snakes_target" value="0" checked><span>One board</span></label>
                 <label><input type="radio" name="snakes_target" value="3"><span>3 wins</span></label>
                 <label><input type="radio" name="snakes_target" value="5"><span>5 wins</span></label>
+            </div>
+        </div>
+    </details>
+    </div>
+
+    <div class="for-ludo">
+    <details>
+        <summary class="sub" style="cursor:pointer">Board rules</summary>
+        <div style="margin-top:10px">
+            <label class="tg"><input type="checkbox" name="ludo_six_to_open" checked>
+                <span class="grow"><b style="font-size:14px">Only a six comes out</b>
+                    <span class="tiny">On. Off, a one brings somebody out of the yard too</span></span>
+                <span class="sw"><i></i></span></label>
+            <label class="tg"><input type="checkbox" name="ludo_six_again" checked>
+                <span class="grow"><b style="font-size:14px">A six rolls again</b>
+                    <span class="tiny">On. The third six in a row loses the turn</span></span>
+                <span class="sw"><i></i></span></label>
+            <label class="tg"><input type="checkbox" name="ludo_safe_squares" checked>
+                <span class="grow"><b style="font-size:14px">Stars are safe</b>
+                    <span class="tiny">On. Nobody is sent home from a star or a start square</span></span>
+                <span class="sw"><i></i></span></label>
+            <label class="tg"><input type="checkbox" name="ludo_bonus_rolls" checked>
+                <span class="grow"><b style="font-size:14px">Bonus rolls</b>
+                    <span class="tiny">On. Send somebody home, or get one home, and roll again</span></span>
+                <span class="sw"><i></i></span></label>
+
+            <span class="sub" style="display:block;margin:12px 0 7px">Play to</span>
+            <div class="seg">
+                <label><input type="radio" name="ludo_target" value="0" checked><span>One board</span></label>
+                <label><input type="radio" name="ludo_target" value="3"><span>3 wins</span></label>
+                <label><input type="radio" name="ludo_target" value="5"><span>5 wins</span></label>
             </div>
         </div>
     </details>

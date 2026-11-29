@@ -1,10 +1,10 @@
 /* Games — the people. Shared by every table in the module.
 
-   Drawn once, here, so that the person standing in the middle of an UNO table and the one
-   climbing a ladder on the board are the same people, drawn the same way, moving the same
-   way. Each game describes who it wants — a colour, what is on their chest, what a screen
-   reader should hear — and gets a person back. Nothing in this file knows what a card or a
-   board is.
+   Drawn once, here, so that the person standing in the middle of an UNO table, the one
+   climbing a ladder and the one running home on a Ludo board are the same people, drawn
+   the same way, moving the same way. Each game describes who it wants — a colour, what is
+   on their chest, what a screen reader should hear — and gets a person back. Nothing in
+   this file knows what a card or a board is.
 
    Our own drawing, no library, no image at any size. The look of each person is worked out
    from what they are given, so the same description always comes back as the same person.
@@ -13,28 +13,24 @@
   "use strict";
 
   /* ============================================================
-     ONE OF THE DECK
+     THE LOOK: A STICKER OF SOMEBODY
 
-     There are no cards. Each of the hundred and eight is a person in a coloured kit with
-     their value across their chest, and the value is the content — the colour only agrees
-     with it, which matters because red and green are two of the four.
+     Flat 2D, the way a good board-game app draws its pieces: a big round head, a small
+     body, dots for eyes and a smile, a thin dark line round every shape, and a thick
+     white edge round the whole of them — the sticker cut — so a person reads on any
+     colour they are standing on, a red square or a green one, a light page or a dark one.
 
-     DRAWN FLAT. Two tones a garment: the colour, and one darker for the side away from
-     the light. No gradients, no specular dots, no rim light — those were the cues that
-     made the earlier version read as moulded plastic, and this is meant to read as a
-     drawing of somebody.
+     A big head is a decision, not a style. At the size six of them stand on one square of
+     a phone-sized board, the head is the part that is still a face; at the size a hand of
+     seven is drawn, the body is still big enough to carry a value somebody can read.
 
-     THE PROPORTIONS ARE A COMPROMISE AND IT IS A DELIBERATE ONE. A real adult is seven to
-     eight heads tall. At the size a hand of seven is drawn on a phone that leaves a head
-     about twenty pixels across, an eye about two, and a torso too short to carry a number
-     anybody could read. This is four and a half heads: short enough that the face still
-     has features and the chest still carries a value, long enough to have shoulders, a
-     waist, knees and shoes rather than being a blob with a head on it.
+     Men wear a headband in their kit, women a bow, so the colour is on the head as well as
+     the body — which is where you look for somebody in a crowd.
      ============================================================ */
   var SVGNS = "http://www.w3.org/2000/svg";
   function svgEl(tag, attrs) {
     var node = document.createElementNS(SVGNS, tag);
-    Object.keys(attrs).forEach(function (k) { node.setAttribute(k, attrs[k]); });
+    Object.keys(attrs || {}).forEach(function (k) { node.setAttribute(k, attrs[k]); });
     return node;
   }
 
@@ -46,22 +42,31 @@
               p: "#7b3fb4", o: "#c2410c", n: "#9aa2b1" };
   var SHADE = { r: "#a3142a", y: "#bd8700", g: "#0f6639", b: "#10488f",
                 p: "#61328e", o: "#993309", n: "#78808d" };
+  /* The one line round every shape. Not black — black lines are what make a flat drawing
+     look like a colouring book — but a very dark plum that sits with every kit. */
+  var LINE = "#2b2433";
+  var STICKER = "#ffffff";
   var CHEST = { draw2: "+2", draw4: "+4", wild: "W" };
   var BADGE = { skip: "g-skip", reverse: "g-rev" };
 
   /* Everybody in the deck is somebody, and the same somebody every time: the look comes
      from the colour and the value, so the red 7 you sent out last round is the red 7 that
      comes back this one. */
-  var SKIN = ["#f6d5b8", "#eec29c", "#e0b088", "#c98e62", "#a76c45", "#7d4f31"];
-  var SKIN_SHADE = ["#e4bd9c", "#dcad84", "#c99872", "#b07a50", "#8e5838", "#653e26"];
-  var HAIR = ["#2a1d14", "#120f0d", "#4a2c18", "#6b4a26", "#8a6a3f", "#565656"];
+  var SKIN = ["#f8d7bb", "#f0c49f", "#e2b08a", "#c98e62", "#a96d46", "#7d4f31"];
+  var SKIN_SHADE = ["#e7bf9f", "#ddae87", "#cb9873", "#b07a51", "#8f5838", "#643e27"];
+  var HAIR = ["#2a1d14", "#16110e", "#4a2c18", "#5e3b1f", "#2b2433", "#3d2a1d"];
   /* Two of the four colours are men and two are women — red and blue, yellow and green.
-     It is only the hair and the shoulders: everything else about a figure is the same
-     drawing, because the thing that has to be read is the number. A wild wears all four
-     colours, so it takes whichever the seed gives it. */
+     A wild wears all four colours, so it takes whichever the seed gives it. */
   var WOMAN = { y: true, g: true, p: true };
-  var HER = ["long", "bun", "tail", "curls", "long", "tail"];
-  var HIM = ["crop", "short", "crop", "curls", "short", "crop"];
+  var HER = ["long", "bun", "tail", "bob", "long", "tail"];
+  var HIM = ["band", "short", "band", "curls", "band", "short"];
+
+  /* The whole of the drawing, in one place, so every script that has to stand somebody on
+     something — a square, a line, a spot in a yard — asks here how tall they are and where
+     their feet are, rather than keeping a copy that drifts. */
+  var VIEW = { w: 64, h: 100, foot: 93.5 };
+  var SHOULDER = { y: 49, l: 18.5, r: 45.5 };
+  var NECK = { x: 32, y: 44 };
 
   /* ---------- what each of them is doing ----------
      An arm is two segments and two angles: how far the upper arm swings out from hanging
@@ -69,39 +74,32 @@
      those four numbers.
 
      ONE RULE GOVERNS THE WHOLE SET, and it is the same rule the colours answer to: the
-     value is on the chest, so NOTHING MAY CROSS THE CHEST. That rules out the folded
-     arms, the hand on the heart and the scratched chin, which are the first three poses
-     anybody reaches for. What is left has to work at the sides, below the waist, or above
-     the head — and it turns out that is plenty.
+     value is on the chest, so NOTHING MAY CROSS THE CHEST. What is left has to work at the
+     sides, below the waist, or above the head — and it turns out that is plenty.
 
      The five that mean something are not decoration. A skip has its palm up because it is
      telling you to stop; a draw four has both up because it is pleased with itself; a
-     reverse is looking back over its shoulder and pointing the way it came. Somebody who
-     cannot read the glyph can still read the posture, which is one more signal that is
-     not colour. */
+     reverse is looking back over its shoulder. Somebody who cannot read the glyph can
+     still read the posture, which is one more signal that is not colour. */
   var GESTURE = {
-    rest:    [[9, 6], [12, 4]],
-    easy:    [[7, 10], [19, -16]],
-    hip:     [[34, -72], [11, 6]],
-    pocket:  [[13, -28], [10, 8]],
-    behind:  [[-13, -11], [-11, -13]],
-    clasp:   [[22, -40], [22, -40]],
-    close:   [[6, 4], [6, 4]],
-    /* The two waiting. Their inner arms come in rather than hanging, so the hands meet
-       between them. The rule about never crossing the chest does not apply to these two:
-       they have their backs turned and there is no value on them to cover. */
-    holdHer: [[-5, -7], [10, 6]],
-    holdHim: [[10, 6], [-6, -8]],
-    lean:    [[8, 6], [26, -34]],
-    wave:    [[150, 14], [11, 6]],
+    rest:    [[14, 6], [14, 6]],
+    easy:    [[10, 14], [22, -14]],
+    hip:     [[44, -84], [14, 6]],
+    pocket:  [[22, -40], [12, 4]],
+    behind:  [[-6, -10], [-6, -10]],
+    clasp:   [[30, -56], [30, -56]],
+    close:   [[8, 4], [8, 4]],
+    /* The two waiting hold hands. Their inner arms come in rather than hanging, so the
+       hands meet between them. They have their backs turned and there is no value on
+       them to cover. */
+    holdHer: [[14, 6], [64, -10]],
+    holdHim: [[64, -10], [14, 6]],
+    lean:    [[12, 6], [34, -40]],
+    wave:    [[150, 14], [14, 6]],
     hail:    [[150, 14], [150, 14]],
-    two:     [[142, -20], [11, 6]],
-    show:    [[26, 20], [26, 20]]
+    two:     [[142, -20], [14, 6]],
+    show:    [[58, 20], [58, 20]]
   };
-  /* They stand shoulder to shoulder and overlapping, so ANY gesture that reaches sideways
-     reaches into the next person. The whole idle set stays inside its own silhouette:
-     down, tucked, on the hip, behind the back. The only direction with room is up, which
-     is why the ones that mean something all go there. */
   var IDLE = ["rest", "easy", "hip", "pocket", "behind", "clasp", "lean", "rest"];
   var MEANS = { skip: "wave", draw4: "hail", draw2: "two", wild: "show",
                 reverse: "easy" };
@@ -110,278 +108,360 @@
     return GESTURE[MEANS[card.v] || IDLE[n % IDLE.length]] || GESTURE.rest;
   }
 
-  function looksOf(card) {
+  /* `seed` tells apart people who would otherwise be described identically — the four
+     pieces one Ludo player moves are all the same colour with the same initial, and they
+     are still four different people. */
+  function looksOf(card, seed) {
     var v = String(card.v);
-    var n = (card.c || "w").charCodeAt(0) * 37 + v.charCodeAt(0) * 17 + v.length * 7;
+    var n = (card.c || "w").charCodeAt(0) * 37 + (v.charCodeAt(0) || 0) * 17 + v.length * 7
+            + (seed || 0) * 131;
     var her = card.c ? !!WOMAN[KEY[card.c]] : (n >> 7) % 2 === 0;
     return { skin: n % 6, hair: HAIR[(n >> 2) % 6], her: her,
              style: (her ? HER : HIM)[(n >> 1) % 6],
              grin: n % 3, brow: (n >> 3) % 3,
              arms: gestureFor(card, n >> 4),
-             tilt: ((n >> 5) % 5 - 2) * 2.2,
-             stand: ((n >> 6) % 3 - 1) * 1.1 };
-  }
-
-  /* `spec` is a description, not a card: the colour (red, yellow, green, blue, purple,
-     orange, or none for a wild), the value on the chest, the words a screen reader should
-     hear, and whether they have their back to you. A card is one kind of spec; a piece on
-     a board is another. */
-  function figure(spec) {
-    spec = spec || {};
-    var back = !!spec.back, her = spec.her;
-    var card = { c: spec.c || null, v: spec.v === undefined ? "wild" : String(spec.v) };
-    var look = looksOf(card);
-    if (her !== undefined) {
-      /* The pair still waiting are not a wild card, and should not be standing like one
-         with both arms out. They stand quietly, close together. */
-      look.her = her;
-      look.style = her ? "long" : "crop";
-      look.arms = GESTURE[her ? "holdHer" : "holdHim"];
-      look.tilt = her ? 5 : -4;
-    }
-    var wild = !card.c;
-    var key = back ? "n" : wild ? "r" : KEY[card.c];
-    var kit = KIT[key], shade = SHADE[key];
-    var skin = back ? look.hair : SKIN[look.skin];
-    var skinShade = back ? look.hair : SKIN_SHADE[look.skin];
-    var g = svgEl("svg", { viewBox: "0 0 64 118" });
-    if (!back && spec.label) {
-      g.setAttribute("aria-label", spec.label);
-      g.setAttribute("role", "img");
-    }
-    var clipId = "cut" + (clipCount += 1);
-    var body = svgEl("g", { "class": "body" });
-
-    /* what they are standing on */
-    g.appendChild(svgEl("ellipse", { cx: "32", cy: "113", rx: "17", ry: "3.4",
-                                     fill: "rgba(17,22,31,.14)", "class": "shadow" }));
-    g.appendChild(body);
-
-    function part(d, fill) { body.appendChild(svgEl("path", { d: d, fill: fill })); }
-
-    /* legs and shoes — the trousers are the kit's darker tone, so the whole figure still
-       reads as its colour from across a table */
-    /* His legs are trousers in the kit's darker tone, so the whole figure still reads as
-       its colour from across a table. Hers come out from under a hem, so they are legs. */
-    if (look.her) {
-      part("M26.4,70 L26,98 Q26,101 28,101 L30.6,101 Q32.2,101 32.2,98 L32,70 Z", skin);
-      part("M32.6,70 L32.8,98 Q32.8,101 34.6,101 L37.2,101 Q38.8,101 38.8,98 L38.2,70 Z",
-           skinShade);
-    } else {
-      part("M24.6,66 L24.2,98 Q24.2,101 26.4,101 L29.4,101 Q31.2,101 31.2,98 L31.6,66 Z", shade);
-      part("M32.4,66 L32.8,98 Q32.8,101 34.8,101 L37.8,101 Q39.8,101 39.8,98 L39.4,66 Z", shade);
-      part("M32.8,98 L32.8,101 Q32.8,101 34.8,101 L37.8,101 Q39.8,101 39.8,98 Z",
-           "rgba(0,0,0,.14)");
-    }
-    [["23.8", "29"], ["32.4", "37.6"]].forEach(function (x) {
-      body.appendChild(svgEl("path", {
-        d: "M" + x[0] + ",99 L" + x[1] + ",99 Q" + (+x[1] + 3) + ",99 " + (+x[1] + 3)
-           + ",104 Q" + (+x[1] + 3) + ",107 " + (+x[1]) + ",107 L" + x[0] + ",107 Q"
-           + (+x[0] - 1) + ",107 " + (+x[0] - 1) + ",104 Z",
-        fill: "#2f3542" }));
-    });
-
-    /* the shirt */
-    /* Narrower than it was. Arms hang BESIDE a body; at thirty units wide the torso
-       filled the whole frame and the arms had nowhere to be but on top of it, where they
-       read as stripes on the shirt rather than as limbs. */
-    /* A dress on her, a shirt on him. The dress is fitted to the waist and then flares,
-       which is the whole shape in two numbers — and the bodice above the waist is left
-       alone, because that is where the value goes and nothing may crowd it. */
-    var shirt = look.her
-      ? "M32,29 C36.6,29 40,31 41.2,35 L42.2,52 L46.6,72 Q47,76 42.6,76 L21.4,76 "
-        + "Q17,76 17.4,72 L21.8,52 L22.8,35 C24,31 27.4,29 32,29 Z"
-      : "M32,29 C37.8,29 41.8,31 43.2,35 L44.8,60 Q44.8,68 39.2,68 L24.8,68 "
-        + "Q19.2,68 19.2,60 L20.8,35 C22.2,31 26.2,29 32,29 Z";
-    if (wild && !back) {
-      var clip = svgEl("clipPath", { id: clipId });
-      clip.appendChild(svgEl("path", { d: shirt }));
-      g.appendChild(clip);
-      var quarters = svgEl("g", { "clip-path": "url(#" + clipId + ")" });
-      [["r", 18, 27], ["y", 32, 27], ["g", 18, 48], ["b", 32, 48]].forEach(function (q) {
-        quarters.appendChild(svgEl("rect", { x: q[1], y: q[2], width: "14", height: "21",
-                                             fill: KIT[q[0]] }));
-      });
-      body.appendChild(quarters);
-    } else {
-      part(shirt, kit);
-      /* the side away from the light — two tones is what makes a flat drawing have form */
-      part(look.her
-        ? "M37,29.4 C39.4,30.2 40.4,32 41.2,35 L42.2,52 L46.6,72 Q47,76 42.6,76 L34,76 Z"
-        : "M37,29.4 C40,30.2 41.8,32 42.8,35 L44.4,60 Q44.4,68 39,68 L34,68 Z", shade);
-    }
-    part("M26,29.5 Q32,36 38,29.5 L36.5,29 Q32,33.5 27.5,29 Z", "rgba(0,0,0,.2)");
-    if (look.her) {       /* the waist, which is what makes the rest of it a skirt */
-      part("M21.8,51 L42.2,51 L42.6,54.6 L21.4,54.6 Z", "rgba(0,0,0,.17)");
-    }
-
-    /* Arms, drawn ON TOP of the shirt and as strokes rather than as outlines. They were
-       four-sided slivers tucked behind the body before, which is why one of them vanished
-       under the shirt and the other left a hand sitting on its own by the hip. A thick
-       round-capped stroke IS a limb: one for the sleeve, a thinner one for the forearm,
-       and a circle for the hand.
-
-       Each one is drawn twice — a wider stroke in the darker tone, then the colour on top.
-       That dark edge is the only thing separating a red sleeve from a red shirt: without
-       it the arms were exactly where they should be and completely invisible, because
-       adjacent shapes of one colour in a flat drawing are one shape. */
-    var UPPER = 13.4, FORE = 12.6;
-    [-1, 1].forEach(function (x, i) {
-      var shaded = x === 1;
-      var angles = look.arms[i];
-      var sx = 32 + x * 10.4, sy = 33.5;                    // the shoulder
-      var a = angles[0] * Math.PI / 180;
-      var ex = sx + x * Math.sin(a) * UPPER, ey = sy + Math.cos(a) * UPPER;
-      var b = (angles[0] + angles[1]) * Math.PI / 180;
-      var hx = ex + x * Math.sin(b) * FORE, hy = ey + Math.cos(b) * FORE;
-      /* The right arm of anybody with no gesture of their own is tagged, so the
-         stylesheet can raise it when they are playable. It is a rotation on one group:
-         no redraw, nothing recomputed, and the browser can do it on the compositor. */
-      /* Both arms are named. The left one is where the idling happens; the right is
-         kept for the one thing it has to say — that you can send this one out — so the
-         two never fight over the same transform. */
-      var arm = svgEl("g", { "class": x === 1
-        ? (MEANS[card.v] ? "armR busy" : "armR") : "armL" });
-      var limb = function (x1, y1, x2, y2, width, colour, edge) {
-        var d = "M" + x1.toFixed(1) + "," + y1.toFixed(1)
-              + " L" + x2.toFixed(1) + "," + y2.toFixed(1);
-        arm.appendChild(svgEl("path", { d: d, fill: "none", stroke: edge,
-                                        "stroke-width": width + 1.8,
-                                        "stroke-linecap": "round" }));
-        arm.appendChild(svgEl("path", { d: d, fill: "none", stroke: colour,
-                                        "stroke-width": width, "stroke-linecap": "round" }));
-      };
-      limb(sx, sy, ex, ey, 6.6, shaded ? shade : kit,
-           shaded ? "rgba(0,0,0,.34)" : shade);
-      limb(ex, ey, hx, hy, 5, shaded ? skinShade : skin, skinShade);
-      arm.appendChild(svgEl("circle", { cx: hx.toFixed(1), cy: (hy + 2.6).toFixed(1),
-                                        r: "4.2", fill: skinShade }));
-      arm.appendChild(svgEl("circle", { cx: hx.toFixed(1), cy: (hy + 2.6).toFixed(1),
-                                        r: "3.4", fill: shaded ? skinShade : skin }));
-      body.appendChild(arm);
-    });
-
-    if (!back) {                                            // the value
-      if (BADGE[card.v]) {
-        var use = document.createElementNS(SVGNS, "use");
-        use.setAttribute("href", "#" + BADGE[card.v]);
-        use.setAttribute("x", "21"); use.setAttribute("y", look.her ? "31" : "40");
-        use.setAttribute("width", "22"); use.setAttribute("height", "22");
-        use.style.color = card.c === "yellow" ? "#3f2b00" : "#ffffff";
-        body.appendChild(use);
-      } else {
-        var text = CHEST[card.v] || card.v;
-        var value = svgEl("text", { x: "32", y: look.her ? "49" : "59",
-                                    "text-anchor": "middle",
-                                    "font-family": "inherit", "font-weight": "800",
-                                    "font-size": text.length > 1 ? "19" : "23",
-                                    fill: card.c === "yellow" ? "#3f2b00" : "#ffffff" });
-        value.textContent = text;
-        body.appendChild(value);
-      }
-    }
-
-    /* neck, then the head over it — everything above the collar hangs off one group so
-       it can lean, which is most of what makes two of them look like different people
-       standing in the same place. */
-    part("M28.5,23 L35.5,23 L35.5,31 Q32,33 28.5,31 Z", skin);
-    part("M28.5,23 L35.5,23 L35.5,27 Q32,29.5 28.5,27 Z", "rgba(0,0,0,.17)");
-    /* The head hangs off two groups, not one: the outer is free for an animation to
-       turn, the inner holds the lean this particular person stands with. One transform
-       each, so neither has to know about the other. */
-    var neck = svgEl("g", { "class": "head" });
-    var head = svgEl("g", { transform: "rotate(" + look.tilt.toFixed(1) + " 32 28)" });
-    neck.appendChild(head);
-    body.appendChild(neck);
-    /* From here down, `body` IS the head group: everything still to be drawn belongs to
-       the head, and redirecting the one name is less error-prone than remembering to use
-       the other one at twelve separate call sites. The group is already in the DOM, so
-       nothing already drawn moves. */
-    body = head;
-
-    if (look.style === "long" || look.style === "tail") {
-      body.appendChild(svgEl("path", {
-        d: "M20,16 Q18.5,34 21,44 L26,44 Q23.5,32 24,20 Z", fill: look.hair }));
-      body.appendChild(svgEl("path", {
-        d: "M44,16 Q45.5,34 43,44 L38,44 Q40.5,32 40,20 Z", fill: look.hair }));
-    }
-    [["20.4", "-1"], ["43.6", "1"]].forEach(function (e) {   // ears
-      body.appendChild(svgEl("ellipse", { cx: e[0], cy: "18.5", rx: "2.3", ry: "3.2",
-                                          fill: e[1] === "1" ? skinShade : skin }));
-    });
-    body.appendChild(svgEl("ellipse", { cx: "32", cy: "17", rx: "11.6", ry: "13",
-                                        fill: skin, "class": "skin" }));
-    part("M36,5 Q43.6,9 43.6,17 Q43.6,26.5 36,29.6 Q41,23 41,17 Q41,10 36,5 Z", skinShade);
-
-    /* hair */
-    var HAIRS = {
-      crop:  "M32,3 C41,3 44.4,10 44,18 Q43,13 40,11.5 Q35,15 26,13 Q22,14.6 20.4,18.6 "
-             + "C19.4,10 23,3 32,3 Z",
-      short: "M32,4 C40,4 44,10 43.4,17 Q42,12.6 38.6,11.4 Q32,14 25,12.6 Q21.6,14 20.6,17.6 "
-             + "C20,10.6 24,4 32,4 Z",
-      long:  "M32,3 C41.4,3 45,10 44.2,19 Q43,13 39.6,11.4 Q33,15 25.6,13 Q21.4,14.6 19.8,19 "
-             + "C19,10 22.6,3 32,3 Z",
-      curls: "M32,2.4 C41.6,2.4 45,9.6 44.2,18.4 Q43.4,12 40,11 Q34,15.4 25.4,12.6 "
-             + "Q21.4,14 19.8,18.4 C19,9.6 22.4,2.4 32,2.4 Z",
-      tail:  "M32,3 C41,3 44.4,10 44,18 Q43,13 40,11.5 Q35,15 26,13 Q22,14.6 20.4,18.6 "
-             + "C19.4,10 23,3 32,3 Z",
-      bun:   "M32,4 C40.6,4 44,10.6 43.6,18 Q42.6,13 39.6,11.6 Q33,15 25.4,13 Q21.6,14.6 20.4,18 "
-             + "C20,10.6 23.4,4 32,4 Z"
-    };
-    part(HAIRS[look.style] || HAIRS.crop, look.hair);
-    if (look.style === "bun") {
-      body.appendChild(svgEl("circle", { cx: "32", cy: "1.6", r: "5.4", fill: look.hair }));
-    }
-    if (look.style === "curls") {
-      [[23, 6.4, 4.4], [32, 3.4, 5], [41, 6.4, 4.4]].forEach(function (c) {
-        body.appendChild(svgEl("circle", { cx: c[0], cy: c[1], r: c[2], fill: look.hair }));
-      });
-    }
-    if (look.style === "tail") {
-      body.appendChild(svgEl("ellipse", { cx: "47", cy: "22", rx: "4.6", ry: "9",
-                                          fill: look.hair,
-                                          transform: "rotate(16 47 22)" }));
-    }
-
-    if (!back) {
-      /* A reverse is glancing back over the shoulder, which is the joke and the clue. */
-      var gaze = card.v === "reverse" ? 1.6 : 0;
-      [26.6, 37.4].forEach(function (x, i) {
-        body.appendChild(svgEl("ellipse", { cx: x, cy: "18.4", rx: "3.1", ry: "2.7",
-                                            fill: "#ffffff" }));
-        body.appendChild(svgEl("circle", { cx: x + gaze, cy: "18.6", r: "1.75",
-                                           fill: "#3b2a1e" }));
-        body.appendChild(svgEl("circle", { cx: x + gaze, cy: "18.6", r: "0.8",
-                                           fill: "#140e09" }));
-        /* the upper lid, which is most of what makes an eye an eye rather than a dot */
-        body.appendChild(svgEl("path", {
-          d: "M" + (x - 3.2) + ",17 Q" + x + "," + (card.v === "skip" ? 15.4 : 14.6) + " "
-             + (x + 3.2) + ",17", fill: "none", stroke: "#3a2a1e",
-          "stroke-width": "1.1", "stroke-linecap": "round" }));
-        var lift = card.v === "skip" ? -1.4 : look.brow === 0 ? 0 : look.brow === 1 ? -0.9 : 0.7;
-        body.appendChild(svgEl("path", {
-          d: "M" + (x - 3.4) + "," + (12.4 + lift) + " Q" + x + "," + (10.6 + lift) + " "
-             + (x + 3.4) + "," + (12.6 + lift),
-          fill: "none", stroke: look.hair, "stroke-width": "1.5",
-          "stroke-linecap": "round" }));
-        if (i === 1) {
-          body.appendChild(svgEl("path", {                   // nose
-            d: "M31.4,20.4 Q30.4,23.4 32.4,23.8", fill: "none",
-            stroke: skinShade, "stroke-width": "1.2", "stroke-linecap": "round" }));
-        }
-      });
-      body.appendChild(svgEl("path", {
-        d: card.v === "skip" ? "M29,27.2 Q32,25.6 35,27.2"
-          : look.grin === 0 ? "M28.6,26 Q32,29.4 35.4,26"
-          : look.grin === 1 ? "M28.2,25.6 Q32,30.4 35.8,25.6 Q32,27.6 28.2,25.6 Z"
-          : "M29.2,26.4 Q32,28.6 34.8,26.4",
-        fill: look.grin === 1 && card.v !== "skip" ? "#8d4a44" : "none",
-        stroke: "#8d4a44", "stroke-width": "1.3", "stroke-linecap": "round" }));
-    }
-    return g;
+             tilt: ((n >> 5) % 5 - 2) * 2.4 };
   }
 
   var clipCount = 0;
 
-  window.GamesPeople = { figure: figure, looksOf: looksOf, KIT: KIT, KEY: KEY };
+  /* `spec` is a description, not a card: the colour (red, yellow, green, blue, purple,
+     orange, or none for a wild), the value on the chest, the words a screen reader should
+     hear, and whether they have their back to you. A card is one kind of spec; a piece on
+     a board is another.
+
+       her       true or false to say which, rather than taking it from the colour
+       seed      a number that makes otherwise identical people look different
+       portrait  head and shoulders only, for a name plate or a seat */
+  function figure(spec) {
+    spec = spec || {};
+    var back = !!spec.back;
+    var card = { c: spec.c || null, v: spec.v === undefined ? "wild" : String(spec.v) };
+    var look = looksOf(card, spec.seed);
+    if (spec.her !== undefined) {
+      look.her = !!spec.her;
+      if (spec.seed === undefined) {
+        /* The pair still waiting are not a wild card, and should not be standing like
+           one with both arms out. They stand close together, holding hands. */
+        look.style = look.her ? "long" : "short";
+        look.arms = GESTURE[look.her ? "holdHer" : "holdHim"];
+        look.tilt = look.her ? 5 : -4;
+      } else {
+        look.style = (look.her ? HER : HIM)[(spec.seed * 5 + 1) % 6];
+      }
+    }
+    var wild = !card.c;
+    var key = back ? "n" : wild ? "r" : KEY[card.c];
+    var kit = KIT[key], shade = SHADE[key];
+    var skin = SKIN[look.skin], skinShade = SKIN_SHADE[look.skin];
+    var portrait = !!spec.portrait;
+
+    var svg = svgEl("svg", { viewBox: portrait ? "7 4 50 50" : "0 0 64 100" });
+    if (!back && spec.label) {
+      svg.setAttribute("aria-label", spec.label);
+      svg.setAttribute("role", "img");
+    }
+    if (!portrait) {
+      svg.appendChild(svgEl("ellipse", { cx: "32", cy: "94", rx: "15", ry: "3.6",
+                                         fill: "rgba(17,22,31,.22)", "class": "shadow" }));
+    }
+    var whole = svgEl("g", { "class": "body" });
+    svg.appendChild(whole);
+
+    /* Two layers, built side by side: the sticker underneath — every shape again, in
+       white, with a fat white edge — and the drawing on top. A part that moves (an arm,
+       the head) is a group in BOTH layers with the same class, so one transform in the
+       stylesheet moves the person and their sticker edge together. */
+    var under = svgEl("g", { "class": "cut" }), over = svgEl("g", {});
+    whole.appendChild(under);
+    whole.appendChild(over);
+
+    function pair(cls, transform) {
+      var a = svgEl("g", cls ? { "class": cls } : {}), b = svgEl("g", cls ? { "class": cls } : {});
+      under.appendChild(a);
+      over.appendChild(b);
+      if (!transform) { return [a, b]; }
+      var ia = svgEl("g", { transform: transform }), ib = svgEl("g", { transform: transform });
+      a.appendChild(ia);
+      b.appendChild(ib);
+      return [ia, ib];
+    }
+    function shape(into, tag, attrs, fill, edge) {
+      var node = svgEl(tag, attrs);
+      node.setAttribute("fill", fill);
+      if (edge !== false) {
+        node.setAttribute("stroke", edge || LINE);
+        node.setAttribute("stroke-width", "1.5");
+        node.setAttribute("stroke-linejoin", "round");
+      }
+      into.appendChild(node);
+      return node;
+    }
+    function cut(into, tag, attrs) {
+      var node = svgEl(tag, attrs);
+      node.setAttribute("fill", STICKER);
+      node.setAttribute("stroke", STICKER);
+      node.setAttribute("stroke-width", "6");
+      node.setAttribute("stroke-linejoin", "round");
+      into.appendChild(node);
+    }
+    function both(layers, tag, attrs, fill, edge) {
+      cut(layers[0], tag, attrs);
+      return shape(layers[1], tag, attrs, fill, edge);
+    }
+
+    var tilt = "rotate(" + look.tilt.toFixed(1) + " " + NECK.x + " " + NECK.y + ")";
+    var longHair = look.style === "long" || look.style === "bob" || look.style === "tail";
+
+    /* ---- hair that falls behind the shoulders, drawn first so the body covers it ---- */
+    if (look.her && longHair && !portrait) {
+      var fall = pair("head", tilt);
+      if (look.style === "tail") {
+        both(fall, "path", { d: "M44,20 Q57,24 55,40 Q53,50 47,54 Q50,42 46,30 Z" },
+             look.hair);
+      } else {
+        both(fall, "path", { d: look.style === "long"
+          ? "M14.6,26 Q12,48 17,60 L47,60 Q52,48 49.4,26 Z"
+          : "M14.6,26 Q13,42 16.5,50 L47.5,50 Q51,42 49.4,26 Z" }, look.hair);
+      }
+    }
+
+    /* ---- legs and shoes ---- */
+    var legs = pair("legs");
+    if (look.her) {
+      both(legs, "rect", { x: "24.5", y: "74", width: "5.6", height: "14", rx: "1.4" }, skin);
+      both(legs, "rect", { x: "33.9", y: "74", width: "5.6", height: "14", rx: "1.4" },
+           skinShade);
+      both(legs, "rect", { x: "21.6", y: "85.5", width: "10.4", height: "6.6", rx: "3.3" },
+           "#3a3346");
+      both(legs, "rect", { x: "32", y: "85.5", width: "10.4", height: "6.6", rx: "3.3" },
+           "#3a3346");
+    } else {
+      both(legs, "rect", { x: "22.4", y: "72", width: "8.6", height: "15", rx: "1.6" }, shade);
+      both(legs, "rect", { x: "33", y: "72", width: "8.6", height: "15", rx: "1.6" }, shade);
+      both(legs, "rect", { x: "20.6", y: "85", width: "11.6", height: "7", rx: "3.5" },
+           "#3a3346");
+      both(legs, "rect", { x: "31.8", y: "85", width: "11.6", height: "7", rx: "3.5" },
+           "#3a3346");
+    }
+
+    /* ---- the clothes ----
+       A tunic on him, a dress on her: fitted at the shoulders, and hers flares. The front
+       of either is left alone, because that is where the value goes and nothing may crowd
+       it. A white collar and a white hem, the way a kit is trimmed. */
+    var body = pair(null);
+    var shirt = look.her
+      ? "M23,44 Q32,40.6 41,44 L44.6,47.4 Q46,49 46.2,52 L51,72.5 Q52,78 46.6,78 L17.4,78 "
+        + "Q12,78 13,72.5 L17.8,52 Q18,49 19.4,47.4 Z"
+      : "M22.6,44 Q32,40.6 41.4,44 L45.6,47.4 Q47.2,49 47.2,52 L47.2,72 Q47.2,76 43.2,76 "
+        + "L20.8,76 Q16.8,76 16.8,72 L16.8,52 Q16.8,49 18.4,47.4 Z";
+    cut(body[0], "path", { d: shirt });
+    if (wild && !back) {
+      var clipId = "cut" + (clipCount += 1);
+      var clip = svgEl("clipPath", { id: clipId });
+      clip.appendChild(svgEl("path", { d: shirt }));
+      svg.appendChild(clip);
+      var quarters = svgEl("g", { "clip-path": "url(#" + clipId + ")" });
+      [["r", 12, 40], ["y", 32, 40], ["g", 12, 60], ["b", 32, 60]].forEach(function (q) {
+        quarters.appendChild(svgEl("rect", { x: q[1], y: q[2], width: "20", height: "20",
+                                             fill: KIT[q[0]] }));
+      });
+      body[1].appendChild(quarters);
+      shape(body[1], "path", { d: shirt }, "none");
+    } else {
+      shape(body[1], "path", { d: shirt }, kit);
+      /* the side away from the light — just enough to give a flat shape some form */
+      shape(body[1], "path", { d: look.her
+        ? "M40.5,43.8 L44.6,47.4 Q46,49 46.2,52 L51,72.5 Q52,78 46.6,78 L42,78 Z"
+        : "M41.2,43.9 L45.6,47.4 Q47.2,49 47.2,52 L47.2,72 Q47.2,76 43.2,76 L41.4,76 Z" },
+        shade, false);
+      shape(body[1], "path", { d: shirt }, "none");
+    }
+    /* the trim: a collar, and a hem */
+    shape(body[1], "path", { d: "M26,43.2 Q32,41 38,43.2 L32,48.4 Z" }, "#ffffff");
+    if (look.her) {
+      shape(body[1], "path", { d: "M13.8,72 L50.2,72 L51,72.5 Q52,78 46.6,78 L17.4,78 "
+                                  + "Q12,78 13,72.5 Z" }, back ? "#c7ccd6" : "#ffffff");
+    }
+
+    /* ---- the value, on the chest ---- */
+    if (!back) {
+      var chestY = look.her ? 63.5 : 65;
+      if (BADGE[card.v]) {
+        var use = document.createElementNS(SVGNS, "use");
+        use.setAttribute("href", "#" + BADGE[card.v]);
+        use.setAttribute("x", "23.5"); use.setAttribute("y", String(chestY - 14.5));
+        use.setAttribute("width", "17"); use.setAttribute("height", "17");
+        use.style.color = card.c === "yellow" ? "#3f2b00" : "#ffffff";
+        body[1].appendChild(use);
+      } else {
+        var text = CHEST[card.v] || card.v;
+        var value = svgEl("text", { x: "32", y: String(chestY), "text-anchor": "middle",
+                                    "font-family": "inherit", "font-weight": "800",
+                                    "font-size": text.length > 1 ? "13.5" : "16.5",
+                                    fill: card.c === "yellow" ? "#3f2b00" : "#ffffff",
+                                    "class": "val" });
+        if (wild) {
+          /* Four colours behind it, one of them yellow: a dark edge keeps it whole on all four. */
+          value.setAttribute("stroke", LINE);
+          value.setAttribute("stroke-width", "2.6");
+          value.setAttribute("paint-order", "stroke");
+          value.setAttribute("stroke-linejoin", "round");
+        }
+        value.textContent = text;
+        body[1].appendChild(value);
+      }
+    }
+
+    /* ---- arms ----
+       Each one a stroke for the sleeve, a thinner one for the forearm and a round hand,
+       and each drawn three times: the white sticker edge, the dark line, the colour.
+       Both arms are named groups that turn about the shoulder, so a gesture is one
+       rotation in the stylesheet — nothing is redrawn, and the browser can run it on the
+       compositor. The right arm is kept for the one thing it has to say: that this person
+       can go now. The left one is where the idling happens. */
+    var UPPER = 9.5, FORE = 8.6;
+    [-1, 1].forEach(function (x, i) {
+      if (portrait) { return; }
+      var angles = look.arms[i];
+      var sx = x === 1 ? SHOULDER.r : SHOULDER.l, sy = SHOULDER.y;
+      var a = angles[0] * Math.PI / 180;
+      var ex = sx + x * Math.sin(a) * UPPER, ey = sy + Math.cos(a) * UPPER;
+      var b = (angles[0] + angles[1]) * Math.PI / 180;
+      var hx = ex + x * Math.sin(b) * FORE, hy = ey + Math.cos(b) * FORE;
+      var arm = pair(x === 1 ? (MEANS[card.v] ? "armR busy" : "armR") : "armL");
+      var seg = function (x1, y1, x2, y2, width, colour) {
+        var d = "M" + x1.toFixed(1) + "," + y1.toFixed(1)
+              + " L" + x2.toFixed(1) + "," + y2.toFixed(1);
+        arm[0].appendChild(svgEl("path", { d: d, fill: "none", stroke: STICKER,
+                                           "stroke-width": width + 6,
+                                           "stroke-linecap": "round" }));
+        arm[1].appendChild(svgEl("path", { d: d, fill: "none", stroke: LINE,
+                                           "stroke-width": width + 3,
+                                           "stroke-linecap": "round" }));
+        arm[1].appendChild(svgEl("path", { d: d, fill: "none", stroke: colour,
+                                           "stroke-width": width, "stroke-linecap": "round" }));
+      };
+      seg(ex, ey, hx, hy, 4.4, x === 1 ? skinShade : skin);
+      seg(sx, sy, ex, ey, 6.6, x === 1 ? shade : kit);
+      both(arm, "circle", { cx: hx.toFixed(1), cy: hy.toFixed(1), r: "3.5" },
+           x === 1 ? skinShade : skin);
+    });
+
+    /* ---- the head ----
+       Hung off two groups: the outer is free for an animation to turn, the inner holds
+       the lean this particular person stands with. One transform each. */
+    var head = pair("head", tilt);
+    var cx = 32, cy = 27, r = 17;
+    if (back) {
+      both(head, "circle", { cx: cx, cy: cy, r: r }, look.hair);
+      if (look.her && longHair) {           // from behind, her hair falls down her back
+        both(head, "path", { d: look.style === "bob" ? "M15.4,28 Q15,44 19,49 L45,49 Q49,44 48.6,28 Z"
+                                                     : "M15.4,28 Q14.6,50 19,58 L45,58 Q49.4,50 48.6,28 Z" },
+             look.hair);
+      }
+      if (look.style === "bun") {
+        both(head, "circle", { cx: "32", cy: "8.5", r: "6" }, look.hair);
+      }
+      shape(head[1], "path", { d: "M20,22 Q32,13 44,22", fill: "none" }, "none",
+            "rgba(255,255,255,.16)");
+      return svg;
+    }
+    if (look.style === "bun") {
+      both(head, "circle", { cx: "32", cy: "8.6", r: "6.2" }, look.hair);
+    }
+    if (look.style === "curls") {
+      [[20.5, 15.5, 5.2], [27, 10.4, 5.6], [37, 10.4, 5.6], [43.5, 15.5, 5.2]].forEach(
+        function (c) { both(head, "circle", { cx: c[0], cy: c[1], r: c[2] }, look.hair); });
+    }
+    [[15.4, skin], [48.6, skinShade]].forEach(function (e) {       // ears
+      both(head, "ellipse", { cx: e[0], cy: "29.5", rx: "3.3", ry: "3.9" }, e[1]);
+    });
+    both(head, "circle", { cx: cx, cy: cy, r: r }, skin);
+    shape(head[1], "path", { d: "M37,11.6 Q49,16 49,27 Q49,39 37.6,43.4 Q45.4,36 45.4,27 "
+                                + "Q45.4,18 37,11.6 Z" }, skinShade, false);
+
+    /* hair over the top of the head */
+    var CAPS = {
+      band:  "M15.2,27.6 C14,13.4 22.2,9 32,9 C41.8,9 50,13.4 48.8,27.6 C47,21 42.6,18.4 "
+             + "37,18.6 C32,20.4 25.2,20.2 21.6,18.8 C18,20.4 15.8,23.6 15.2,27.6 Z",
+      short: "M15.2,27 C14.4,13 22.4,9.2 32,9.2 C41.6,9.2 49.6,13 48.8,27 C47.4,20.6 43.6,17.6 "
+             + "38.4,17.6 Q32,21.2 24.6,17.8 C19.6,18.6 16.4,22 15.2,27 Z",
+      curls: "M15.4,27 C14.6,13.6 22.4,10 32,10 C41.6,10 49.4,13.6 48.6,27 C47,20.4 43,18 "
+             + "38,18.6 Q32,20.8 26,18.6 C21,18 17,20.4 15.4,27 Z",
+      long:  "M14.6,30 C13.4,13 22,8.4 32,8.4 C42,8.4 50.6,13 49.4,30 C48,22.4 45.2,19.4 "
+             + "41.2,18.6 C38,22.6 30.4,23 26.8,19.2 C21.4,20 17,23.4 14.6,30 Z",
+      bob:   "M14.6,32 C13.4,13 22,8.4 32,8.4 C42,8.4 50.6,13 49.4,32 C48.4,24 45,19.8 "
+             + "40.6,19 Q32,24.2 23.6,19.2 C19,20.2 15.6,24.4 14.6,32 Z",
+      bun:   "M15,28.4 C14,13.4 22.2,9 32,9 C41.8,9 50,13.4 49,28.4 C47.4,21.6 43.8,18.8 "
+             + "38.4,18.6 Q32,21.4 25.6,18.6 C20.2,18.8 16.6,21.6 15,28.4 Z",
+      tail:  "M15,28.4 C14,13.4 22.2,9 32,9 C41.8,9 50,13.4 49,28.4 C47.4,21.6 43.8,18.8 "
+             + "38.4,18.6 Q32,21.4 25.6,18.6 C20.2,18.8 16.6,21.6 15,28.4 Z"
+    };
+    shape(head[1], "path", { d: CAPS[look.style] || CAPS.short }, look.hair);
+    cut(head[0], "path", { d: CAPS[look.style] || CAPS.short });
+    shape(head[1], "path", { d: "M23,12.6 Q28,10.4 33,10.8", fill: "none" }, "none",
+          "rgba(255,255,255,.22)").setAttribute("stroke-width", "1.6");
+
+    /* his headband, her bow — the kit on the head */
+    if (!look.her && look.style !== "curls") {
+      shape(head[1], "path", { d: "M15.6,21.6 Q32,12.4 48.4,21.6 L48.9,26.4 Q32,17.6 15.1,26.4 Z" },
+            wild ? KIT.b : kit);
+      shape(head[1], "path", { d: "M15.5,23 Q32,14 48.5,23", fill: "none" }, "none",
+            "rgba(255,255,255,.55)").setAttribute("stroke-width", "1");
+    } else if (look.her) {
+      var bow = wild ? KIT.g : kit;
+      shape(head[1], "path", { d: "M41,13.2 L35.6,8.4 Q34.4,13.6 37.6,16.4 Z" }, bow);
+      shape(head[1], "path", { d: "M41,13.2 L47.6,10.4 Q48,15.6 43.6,17.2 Z" }, bow);
+      shape(head[1], "circle", { cx: "41", cy: "13.6", r: "2.3" }, bow);
+    }
+
+    /* the face: two eyes that blink, a mouth, a little colour in the cheeks */
+    var gaze = card.v === "reverse" ? 1.4 : 0;
+    var eyes = svgEl("g", { "class": "eyes" });
+    [25.8, 38.2].forEach(function (x) {
+      eyes.appendChild(svgEl("ellipse", { cx: x + gaze, cy: "30", rx: "2.1", ry: "2.7",
+                                          fill: "#241812" }));
+      eyes.appendChild(svgEl("circle", { cx: x + gaze + 0.7, cy: "29", r: "0.75",
+                                         fill: "#ffffff" }));
+    });
+    head[1].appendChild(eyes);
+    var lift = card.v === "skip" ? -1.2 : look.brow === 1 ? -0.6 : 0;
+    [25.8, 38.2].forEach(function (x, i) {
+      head[1].appendChild(svgEl("path", {
+        d: "M" + (x - 2.6) + "," + (25.2 + lift + (i ? 0.3 : 0)) + " Q" + x + ","
+           + (23.8 + lift) + " " + (x + 2.6) + "," + (25.2 + lift + (i ? 0 : 0.3)),
+        fill: "none", stroke: look.hair, "stroke-width": "1.3", "stroke-linecap": "round" }));
+    });
+    [21.8, 42.2].forEach(function (x) {
+      head[1].appendChild(svgEl("ellipse", { cx: x, cy: "35", rx: "2.8", ry: "1.6",
+                                             fill: "#ff7d7d", opacity: ".38" }));
+    });
+    head[1].appendChild(svgEl("path", {
+      d: card.v === "skip" ? "M29,37.4 Q32,35.6 35,37.4"
+        : look.grin === 1 ? "M28.4,35 Q32,40 35.6,35 Z"
+        : look.grin === 2 ? "M29.4,35.6 Q32,37.8 34.6,35.6"
+        : "M28.6,35.2 Q32,38.8 35.4,35.2",
+      fill: look.grin === 1 && card.v !== "skip" ? "#9b3b3b" : "none",
+      stroke: "#7a2f2f", "stroke-width": "1.3", "stroke-linecap": "round",
+      "stroke-linejoin": "round" }));
+    return svg;
+  }
+
+  /* Head and shoulders, for a seat or a name plate. The same person as the one standing
+     on the board for that player, cropped. */
+  function face(spec) {
+    var copy = {};
+    Object.keys(spec || {}).forEach(function (k) { copy[k] = spec[k]; });
+    copy.portrait = true;
+    copy.label = null;
+    return figure(copy);
+  }
+
+  window.GamesPeople = {
+    figure: figure, face: face, looksOf: looksOf, KIT: KIT, KEY: KEY, SHADE: SHADE,
+    VIEW: VIEW, SHOULDER: SHOULDER, NECK: NECK,
+    /* height over width, and how far down the drawing the feet touch the ground */
+    RATIO: VIEW.h / VIEW.w, FOOT: VIEW.foot / VIEW.h
+  };
 })();

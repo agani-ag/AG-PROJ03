@@ -10,9 +10,10 @@
 
 {% block content %}
 {% comment %}
-Four regions, not seven. The colour in play is a wash behind the pile rather than a band of its
-own; the rolling log and the hint line are one sentence; the three buttons are one that changes.
-See docs/mockup/games-uno-mockup.html for what each of those replaced and why.
+A round table seen from your chair: the others round the far side, the pile in the middle
+inside a ring that turns the way play goes and wears the colour in play, your people along the
+near edge. The rolling log and the hint line are one sentence; calling UNO has a button of its
+own, because it is the one thing on this table that is a race.
 
 Everything after first paint arrives through one poll. The page ships with the state it was
 rendered from, so there is no flash of an empty table, and the three addresses the script needs
@@ -94,73 +95,72 @@ are on `data-*` rather than built in JavaScript.
     {% endif %}
   </div>
 
-{% comment %}
-The figures are drawn flat: two tones a garment, and no gradient anywhere. Nine radial
-gradients used to be defined here for the moulded look that came before, and they stayed
-behind for a while after nothing referenced them — three kilobytes of the page, sent to
-every player on every load, painting nothing.
-{% endcomment %}
-
   <!-- in play -->
+  {% comment %}
+  A round table, seen from your chair. Everybody else sits round the far side of the felt,
+  a face and a name each, with how many they are holding; the one in the middle is whoever
+  went out last, inside a ring of arrows that turns the way play is going and wears the
+  colour in play. The two still waiting to be called over stand at the near corner with
+  their backs to you. Your own people stand along the front edge of the table.
+  {% endcomment %}
   <div id="play" hidden>
-    <div class="felt">
-      <div class="floor"></div>
-      <div class="wash" id="wash"></div>
-      <div class="opps" id="opps"></div>
+    <div class="felt" id="felt">
+      <div class="seats" id="seats"></div>
 
-      {% comment %}
-      The two places on the table. On the left, the ones still waiting to be dealt, with
-      their backs to you — they wear nothing you could read, so the queue never tells you
-      what is coming. On the right, whoever went out last, standing there.
-      {% endcomment %}
-      <div class="middle">
-        <div class="spot">
-          <button class="queue" id="draw-pile" type="button"
-                  aria-label="Call one over from the ones waiting"></button>
-          <span class="lab" id="draw-count"></span>
+      <div class="centre">
+        <div class="ring" id="ring" aria-hidden="true">
+          <svg viewBox="0 0 100 100"><path d="M18,38 A34,34 0 0 1 74,22"/><path d="M68,13 L77,24 L64,28"/><path d="M82,62 A34,34 0 0 1 26,78"/><path d="M32,87 L23,76 L36,72"/></svg>
         </div>
-        <div class="spot">
-          <div class="played" id="disc"></div>
-          <span class="lab" id="colour-word"></span>
-        </div>
+        <div class="played" id="disc"></div>
+        <span class="lab" id="colour-word"></span>
       </div>
 
-      <div class="clock" id="clock"><i></i></div>
-      <p class="said" id="said"></p>
+      <div class="spot mine" id="me-seat"></div>
 
-      <div class="line" id="hand"></div>
-      <div class="acts">
-        <button class="btn ghost" id="act" type="button"></button>
+      <div class="spot drawn">
+        <button class="queue" id="draw-pile" type="button"
+                aria-label="Call one over from the ones waiting"></button>
+        <span class="lab" id="draw-count"></span>
       </div>
-      <p class="err center" id="oops" hidden style="margin-top:8px"></p>
-      <div class="center" style="margin:2px 0 0">
-        <form method="POST" action="{% url 'games_seat' room.code %}" style="display:inline">
-          {% csrf_token %}
-          <button class="link-ish" type="submit" name="what" value="leave">Step away</button>
-        </form>
-        {% if room.host_id == player.pk %}
-        <span style="color:var(--faint)"> · </span>
-        <form method="POST" action="{% url 'games_seat' room.code %}" style="display:inline">
-          {% csrf_token %}
-          <button class="link-ish" type="submit" name="what" value="end">End the table</button>
-        </form>
-        {% endif %}
-      </div>
+    </div>
+
+    <div class="clock" id="clock"><i></i></div>
+    <p class="said" id="said" aria-live="polite"></p>
+
+    <div class="line" id="hand"></div>
+    <div class="acts">
+      <button class="btn ghost" id="act" type="button"></button>
+      <button class="uno-btn" id="uno" type="button" disabled>UNO</button>
+    </div>
+    <p class="err center" id="oops" hidden style="margin-top:8px"></p>
+    <div class="center" style="margin:4px 0 0">
+      <form method="POST" action="{% url 'games_seat' room.code %}" style="display:inline">
+        {% csrf_token %}
+        <button class="link-ish" type="submit" name="what" value="leave">Step away</button>
+      </form>
+      {% if room.host_id == player.pk %}
+      <span style="color:var(--faint)"> · </span>
+      <form method="POST" action="{% url 'games_seat' room.code %}" style="display:inline">
+        {% csrf_token %}
+        <button class="link-ish" type="submit" name="what" value="end">End the table</button>
+      </form>
+      {% endif %}
     </div>
   </div>
 
   <!-- the round is over -->
   <div id="over" class="stack" hidden>
     <div class="won">
-      <div id="over-card"></div>
-      <div class="big" id="over-who" style="margin-top:14px">Round over</div>
+      <div class="win-word" id="over-title">Round over</div>
+      <div class="podium"><div id="over-card"></div></div>
+      <div class="big" id="over-who">Round over</div>
       <div class="sub" id="over-score"></div>
     </div>
     <div class="card pad0" id="over-seats"></div>
     {% if room.host_id == player.pk %}
     <form method="POST" action="{% url 'games_seat' room.code %}">
       {% csrf_token %}
-      <button class="btn" type="submit" name="what" value="again">Play again</button>
+      <button class="btn go" type="submit" name="what" value="again">Play again</button>
     </form>
     <form method="POST" action="{% url 'games_seat' room.code %}">{% csrf_token %}
       <button class="btn ghost" type="submit" name="what" value="end">Close this table</button>
