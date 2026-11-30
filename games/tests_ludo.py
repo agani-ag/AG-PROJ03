@@ -479,6 +479,33 @@ class TheLudoPageTests(TestCase):
         self.assertIn('yard', html)
 
 
+class HowLongTheServerThinksTests(TestCase):
+    """Ten seconds was asked for at the card table and three on a board, and they are
+    different numbers on purpose: a card is a decision and a roll is not."""
+
+    def test_a_board_answers_in_three(self):
+        from games.snakes import game as snakes_game
+        from games.timing import BOARD_THINK
+        self.assertEqual(BOARD_THINK, 3.0)
+        for g in (snakes_game, ludo_game):
+            with self.subTest(game=g.KEY):
+                self.assertEqual(g.think_seconds(), BOARD_THINK)
+
+    def test_the_card_table_still_answers_in_ten(self):
+        from games.timing import THINK
+        self.assertEqual(THINK, 10.0)
+        self.assertEqual(registry.of('uno').think_seconds(), THINK)
+
+    def test_through_the_service_a_board_seat_waits_three_seconds(self):
+        room = service.make_room(player(), game_key='snakes')
+        service.fill(room, 2)
+        game, _ = service.start(room, rng=Dice(first=1))
+        started = timezone.datetime.fromisoformat(game.state['turn_until']) \
+            - timedelta(seconds=TURN_SECONDS)
+        answers = timezone.datetime.fromisoformat(game.state['think_until'])
+        self.assertAlmostEqual((answers - started).total_seconds(), 3.0, delta=0.5)
+
+
 class TheScriptsAreSafeToShipTests(TestCase):
     """Two things nothing else watches on the client."""
 

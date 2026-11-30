@@ -4,7 +4,10 @@ See games/registry.py for what that interface is and why it exists.
 """
 import random
 
-from games.timing import THINK, TURN_SECONDS  # noqa: F401  (part of the interface)
+from games.timing import BOARD_THINK, TURN_SECONDS  # noqa: F401  (part of the interface)
+
+#: How long a seat this server plays takes to answer on this board. See games/timing.py.
+THINK = BOARD_THINK
 
 from . import board, rules
 

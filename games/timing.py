@@ -23,6 +23,12 @@ TURN_SECONDS = 30
 #: lose the metronome, and it is this one number.
 THINK = 10.0
 
+#: The same, on a board — Snakes & Ladders and Ludo. Asked for separately, and for a good
+#: reason: a card is a decision and a roll is not. Ten seconds to throw a die, three seats
+#: in a row, was half a minute between your own turns in a game that is hundreds of turns
+#: long. A board's seats answer in three.
+BOARD_THINK = 3.0
+
 #: Turns run out of time in a row before a seat is played for whoever is in it. In a row:
 #: a real move puts it back to nought (see `service.act`).
 MISSES_BEFORE_TAKEOVER = 3
