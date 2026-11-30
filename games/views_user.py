@@ -13,14 +13,17 @@ import json
 from django.contrib import messages
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from urllib.parse import quote
+
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.safestring import mark_safe
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_POST
 
 from core import auth as hub
 
-from . import auth, registry, service
+from . import auth, qr, registry, service
 from .models import Game, Room
 from .uno import deck
 
@@ -130,6 +133,66 @@ def join_room(request):
     return redirect('games_room', code=room.code)
 
 
+def _invite_url(request, room):
+    """The whole address, scheme and host included: it is going into a QR code and a chat
+    message, where a path on its own means nothing."""
+    return request.build_absolute_uri(reverse('games_invite', args=[room.code]))
+
+
+def _sharing(request, room, game_name):
+    """Everything the lobby needs to hand the table to somebody else: the link, the same
+    link as a QR code, and the message the WhatsApp button fills in."""
+    url = _invite_url(request, room)
+    host = room.host.name if room.host_id else ''
+    text = 'Come and play %s with %s — tap to sit down: %s' % (game_name, host or 'us', url)
+    return {
+        'invite_url': url,
+        'invite_qr': mark_safe(qr.svg(url, label='Scan to join table %s' % room.code)),
+        'whatsapp_url': 'https://wa.me/?text=' + quote(text, safe=''),
+    }
+
+
+@auth.player_required
+@never_cache
+def invite(request, code):
+    """The link a table hands out — in its QR code and in its WhatsApp message.
+
+    Opening it IS sitting down, while the table is still filling: somebody who scanned a
+    code or tapped a link in a chat has already said what they want, and a second button
+    asking whether they meant it is a step for nothing. Somebody new is asked their name
+    first (`player_required` sends them round by the guest door and back here) and is
+    seated on the way back.
+
+    A GET that changes something is safe here for one reason, and it is worth knowing: the
+    session cookie is SameSite=Lax, so it only travels on a link somebody actually followed
+    — never on an image or a frame another site slipped into a page. Nobody can be sat at a
+    table by a page they merely visited.
+
+    Anything else — started, full, finished, no such table — is said plainly, with the way
+    back to Tables.
+    """
+    room = Room.objects.filter(code=(code or '').upper()).first()
+    if room and service.seat_of(room, request.player):
+        return redirect('games_room', code=room.code)
+    problem = None
+    if not room:
+        problem = 'There is no table with that code. It may have been typed wrong.'
+    elif room.phase == Room.Phase.CLOSED:
+        problem = 'That table has finished.'
+    else:
+        seat, error = service.join(room, request.player)
+        if seat:
+            return redirect('games_room', code=room.code)
+        problem = ('They have already started — ask for the link again between rounds.'
+                   if error == 'That game has already started.' else error)
+    return _no_store(render(request, 'games/user/invite.html', {
+        **_context(request, 'home'),
+        'room': room,
+        'game_name': registry.of(room).NAME if room else '',
+        'problem': problem,
+    }, status=404 if not room else 200))
+
+
 def _room_for(request, code):
     room = get_object_or_404(Room, code=(code or '').upper())
     seat = service.seat_of(room, request.player)
@@ -157,6 +220,7 @@ def room(request, code):
         'can_start': bool(seat and room.host_id == request.player.pk and room.is_open),
         'options': g.options(room.options),
         'targets': g.TARGETS,
+        **_sharing(request, room, g.NAME),
         'seat_count': room.seats.count(),
         'max_seats': registry.max_seats(room, service.MAX_SEATS),
     }

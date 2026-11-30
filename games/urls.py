@@ -13,6 +13,8 @@ urlpatterns = [
     path('', views_user.home, name='games_home'),
     path('new', views_user.new_room, name='games_new'),
     path('enter', views_user.join_room, name='games_enter'),
+    # The link in the QR code and the WhatsApp message: open it and you are at the table.
+    path('t/<slug:code>', views_user.invite, name='games_invite'),
     path('settings/', views_user.settings_page, name='games_settings'),
     path('r/<slug:code>/', views_user.room, name='games_room'),
     path('r/<slug:code>/seat', views_user.seat_room, name='games_seat'),

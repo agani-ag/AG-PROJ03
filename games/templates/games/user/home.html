@@ -26,7 +26,26 @@ Joining sits above making, because being read a code is much the commoner of the
     <input class="input code-in" name="code" maxlength="8" autocomplete="off"
            autocapitalize="characters" placeholder="ABCDE" aria-label="Table code">
     <button class="btn ghost" type="submit">Sit down</button>
+    {% comment %}
+    Scanning from inside the page needs a browser that can read a QR code itself, which is
+    Chrome on Android and not much else — so the button stays hidden until the script has
+    checked. Everybody else already has a scanner: the phone's own camera opens the link.
+    {% endcomment %}
+    <button class="btn ghost" type="button" data-scan="{% url 'games_home' %}t/" hidden>
+        <svg class="ic"><use href="#g-scan"/></svg>Scan a table's code</button>
+    <p class="tiny center">Or point your phone's camera at the code on their screen.</p>
 </form>
+
+<div class="scrim" id="scan-scrim" hidden></div>
+<div class="sheet" id="scan-sheet" hidden>
+    <div class="in stack">
+        <div class="hdl"></div>
+        <b>Scan a table's code</b>
+        <video class="scan-view" id="scan-video" playsinline muted></video>
+        <p class="tiny center" id="scan-note" aria-live="polite"></p>
+        <button class="btn ghost" type="button" id="scan-close">Cancel</button>
+    </div>
+</div>
 
 <form method="POST" action="{% url 'games_new' %}" class="card stack newtable">
     {% csrf_token %}

@@ -1,0 +1,17 @@
+{% extends "games/user/base.html" %}
+{% block title %}{% if room %}Table {{ room.code }}{% else %}No such table{% endif %}{% endblock %}
+{% block heading %}Games{% endblock %}
+
+{% block content %}
+{% comment %}
+Only ever seen when a table's link could not seat you: everybody it can seat goes straight to
+the table and never sees this page. So it says what went wrong in plain words, and where to go.
+{% endcomment %}
+<div class="card stack center" style="padding:24px 16px">
+  {% if room %}
+  <div class="sub">{{ game_name }} · table {{ room.code }}{% if room.host_id %} · {{ room.host.name }}’s{% endif %}</div>
+  {% endif %}
+  <b style="font-size:19px">{{ problem }}</b>
+  <a class="btn" href="{% url 'games_home' %}">Back to Tables</a>
+</div>
+{% endblock %}

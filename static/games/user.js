@@ -24,6 +24,106 @@
     });
   });
 
+  /* ---------- handing a table to somebody ----------
+     The phone's own share sheet where there is one — it knows which apps are on the phone —
+     and a copy of the link where there is not. */
+  document.querySelectorAll("[data-share]").forEach(function (button) {
+    var url = button.dataset.share, plain = button.textContent;
+    if (navigator.share) { button.textContent = plain = "More ways"; }
+    button.addEventListener("click", function () {
+      if (navigator.share) {
+        navigator.share({ title: document.title, url: url }).catch(function () {});
+        return;
+      }
+      var copied = function () {
+        button.textContent = "Link copied";
+        setTimeout(function () { button.textContent = plain; }, 2200);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).then(copied, function () {
+          window.prompt("Copy this link", url);
+        });
+      } else {
+        window.prompt("Copy this link", url);
+      }
+    });
+  });
+
+  /* ---------- scanning one ----------
+     Only where the browser can read a QR code itself. Whatever the camera sees, the page
+     only ever follows one of OUR table links, or takes a bare code: a QR code can say
+     anything at all, and a page that went wherever a camera pointed it is a page anybody
+     could send anywhere. */
+  var scanButton = document.querySelector("[data-scan]");
+  if (scanButton && "BarcodeDetector" in window && navigator.mediaDevices
+      && navigator.mediaDevices.getUserMedia) {
+    scanButton.hidden = false;
+    scanButton.addEventListener("click", scanForATable);
+  }
+
+  function tableIn(text, base) {
+    var t = (text || "").trim();
+    if (/^[A-Za-z0-9]{4,8}$/.test(t)) { return t.toUpperCase(); }
+    try {
+      var url = new URL(t, location.href);
+      if (url.origin !== location.origin || url.pathname.indexOf(base) !== 0) { return null; }
+      var code = url.pathname.slice(base.length).replace(/\/$/, "");
+      return /^[A-Za-z0-9]{4,8}$/.test(code) ? code.toUpperCase() : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function scanForATable() {
+    var base = scanButton.dataset.scan;
+    var sheet = document.getElementById("scan-sheet"), scrim = document.getElementById("scan-scrim");
+    var video = document.getElementById("scan-video"), note = document.getElementById("scan-note");
+    var detector, stream = null, stopped = false;
+    try {
+      detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+    } catch (e) {
+      scanButton.hidden = true;
+      return;
+    }
+    function stop() {
+      stopped = true;
+      if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); }
+      sheet.hidden = true;
+      scrim.hidden = true;
+    }
+    document.getElementById("scan-close").onclick = stop;
+    scrim.onclick = stop;
+    sheet.hidden = false;
+    scrim.hidden = false;
+    note.textContent = "Point it at the code on the other phone.";
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false })
+      .then(function (s) {
+        stream = s;
+        if (stopped) { stop(); return; }
+        video.srcObject = s;
+        video.play();
+        (function look() {
+          if (stopped) { return; }
+          detector.detect(video).then(function (codes) {
+            for (var i = 0; i < codes.length; i += 1) {
+              var code = tableIn(codes[i].rawValue, base);
+              if (code) {
+                note.textContent = "Table " + code + " — sitting you down…";
+                stop();
+                location.href = base + code;
+                return;
+              }
+            }
+            if (codes.length) { note.textContent = "That code is not one of our tables."; }
+            setTimeout(look, 250);
+          }, function () { setTimeout(look, 400); });
+        })();
+      }, function () {
+        note.textContent = "The camera was not allowed. Use your phone's own camera, "
+          + "or type the code.";
+      });
+  }
+
   var table = document.getElementById("table");
   if (!table) { return; }
 

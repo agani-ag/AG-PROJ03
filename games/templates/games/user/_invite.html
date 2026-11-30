@@ -1,0 +1,23 @@
+{% comment %}
+How a table gets its people, in the three ways people actually do it: point a camera at the
+other phone, tap a link somebody sent in WhatsApp, or have the code read out. All three end in
+the same place — /games/t/CODE — and opening that while the table is filling IS sitting down.
+
+The QR code is drawn on the server (games/qr.py) as an inline SVG: no library, no image, no
+request to anybody else's server, and it is there before a line of script has run.
+{% endcomment %}
+<div class="card invite">
+  <div class="sub center">{{ game_name }} · bring people to the table</div>
+  <div class="qr">{{ invite_qr }}</div>
+  <div class="center">
+    <span class="tiny">or read this out</span>
+    <div class="code-big">{{ room.code }}</div>
+  </div>
+  <p class="tiny center">Point a phone's camera at the square, or send the link. Whoever opens
+    it sits straight down, while the table is waiting to start.</p>
+  <div class="sends">
+    <a class="btn wa" href="{{ whatsapp_url }}" target="_blank" rel="noopener">
+      <svg class="ic"><use href="#g-chat"/></svg>WhatsApp</a>
+    <button class="btn ghost" type="button" data-share="{{ invite_url }}">Copy link</button>
+  </div>
+</div>

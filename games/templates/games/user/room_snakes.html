@@ -26,11 +26,7 @@ and leaves the page alone.
 
   <!-- waiting to start -->
   <div id="lobby" class="stack" {% if not room.is_open %}hidden{% endif %}>
-    <div class="card center" style="padding:22px 15px">
-      <div class="sub">{{ game_name }} · read this out</div>
-      <div style="font-size:42px;font-weight:800;letter-spacing:.17em;margin:7px 0 3px">{{ room.code }}</div>
-      <p class="tiny">No vowels, no O or I — nothing anybody can mishear.</p>
-    </div>
+    {% include "games/user/_invite.html" %}
 
     <div class="card pad0" id="lobby-seats"></div>
 
