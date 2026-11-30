@@ -665,3 +665,49 @@ class NothingOnTheBoardMovesIfAskedTests(TestCase):
                 with self.subTest(script=script, line=i + 1):
                     self.assertIn('still', ' '.join(lines[max(0, i - 4):i + 1]),
                                   'a piece is animated without checking the preference')
+
+
+class TheHillOfBlocksTests(TestCase):
+    """The board is pixel art painted into a canvas a hundred and sixty pixels wide, and it
+    only looks right while three files agree about its size: the canvas in the page, the
+    numbers the script paints with, and the shape the stylesheet gives it on screen. Let any
+    one drift and the hill is stretched, the people stand off their blocks, or the pixels
+    are smeared into a blur."""
+
+    def setUp(self):
+        self.js = (STATIC / 'snakes.js').read_text(encoding='utf-8')
+        self.css = (STATIC / 'snakes.css').read_text(encoding='utf-8')
+        self.page = (Path(django_settings.BASE_DIR) / 'games' / 'templates' / 'games' / 'user'
+                     / 'room_snakes.html').read_text(encoding='utf-8')
+
+    def numbers(self):
+        found = re.search(r'var BP = (\d+), TOP = (\d+), FRONT = (\d+), STEP = TOP \+ FRONT, SIDE = (\d+), PAD = (\d+);', self.js).groups()
+        found = dict(zip(('BP', 'TOP', 'FRONT', 'SIDE', 'PAD'), found))
+        n = {k: int(v) for k, v in found.items()}
+        n['STEP'] = n['TOP'] + n['FRONT']
+        return n, 10 * n['BP'], n['PAD'] + 10 * n['STEP'] + 16
+
+    def test_the_canvas_is_the_size_the_script_paints(self):
+        _, wide, tall = self.numbers()
+        canvas = re.search(r'<canvas[^>]*id="blocks"[^>]*>', self.page).group(0)
+        self.assertIn('width="%d"' % wide, canvas)
+        self.assertIn('height="%d"' % tall, canvas)
+        self.assertIn('var WIDE = 10 * BP, TALL = PAD + 10 * STEP + 16;', self.js)
+
+    def test_and_the_stylesheet_keeps_its_shape(self):
+        n, wide, tall = self.numbers()
+        rule = re.search(r'\.snakes-board \{[^}]*\}', self.css).group(0)
+        self.assertIn('width: calc(var(--c) * %g)' % (wide / n['BP']), rule)
+        self.assertIn('height: calc(var(--c) * %g)' % (tall / n['BP']), rule)
+
+    def test_the_pixels_stay_pixels(self):
+        rule = re.search(r'\.blocks \{[^}]*\}', self.css).group(0)
+        self.assertIn('image-rendering: pixelated', rule)
+        # Last, so that a browser which knows it uses it over the older spellings.
+        self.assertGreater(rule.index('pixelated'), rule.index('crisp-edges'))
+
+    def test_every_block_is_drawn_back_row_first(self):
+        """So a block nearer you always covers the one behind it — which is what makes a
+        hill of blocks look like one rather than like a pile of stickers."""
+        self.assertIn('for (var row = 9; row >= 0; row -= 1) {', self.js)
+

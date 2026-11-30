@@ -1,69 +1,39 @@
 /* Games — snakes and ladders. Loaded after user.css and board.css, on the board's page only.
 
    What every board shares — the row of names, the people standing on it, the die — is in
-   board.css. This is the board itself: a hundred blocks in a wooden frame, and the snakes
-   and ladders drawn over them. */
+   board.css. This is the board itself: a hill of 3D pixel blocks, painted once into one small
+   canvas by snakes.js and scaled up with every pixel kept hard. */
 
-/* ---------- the board ----------
-   Square, and as big as the screen allows. A tenth of the board is one square, `--c`, and
-   everything on it is worked out in squares, so the same arithmetic places the blocks, the
-   snakes and the people on any phone. */
-.snakes-board { --c: 32px; width: calc(var(--c) * 10); height: calc(var(--c) * 10.75);
+/* One square is `--c` wide. The hill is ten squares wide and eleven and a quarter tall:
+   a strip of sky, ten steps of a grass top and a dirt front, and the path along the bottom
+   where everybody starts. The same 160 by 180 pixels the script paints, at any size. */
+.snakes-board { --c: 32px; width: calc(var(--c) * 10); height: calc(var(--c) * 11.25);
                 --pw: calc(var(--c) * .96); }
 
-/* A hundred blocks in a frame. Each square is a chunky tile with a lighter top edge and a
-   darker lip along its bottom, so the board reads as blocks laid in a tray rather than as
-   a grid printed on paper. The frame is drawn round the outside with box-shadows, so it
-   takes no room from the squares and the arithmetic stays one square = one tenth. */
-.cells { position: absolute; left: 0; top: 0; width: calc(var(--c) * 10);
-         height: calc(var(--c) * 10); display: grid; grid-template-columns: repeat(10, 1fr);
-         grid-template-rows: repeat(10, 1fr); border-radius: 8px; background: #6d4220;
-         box-shadow: 0 0 0 4px #6d4220, 0 0 0 9px #9a6331, 0 6px 0 9px #6d4220,
-                     0 14px 26px 9px rgba(17,22,31,.22); }
-.cells span { position: relative; margin: 1px; border-radius: 4px; background: #fff3d6;
-              box-shadow: inset 0 -3px 0 rgba(90,55,20,.22), inset 0 2px 0 rgba(255,255,255,.6); }
-/* Four soft colours in diagonals, the way a printed board is coloured: never the colour of
-   anybody's kit at full strength, so a piece never disappears into the square it is on. */
-.cells span.k1 { background: #d6f2dc; } .cells span.k2 { background: #d4e8ff; }
-.cells span.k3 { background: #ffdcd2; }
-/* The number in the corner, where a real board puts it. */
-.cells span b { position: absolute; left: 3px; top: 2px; font-size: calc(var(--c) * .27);
-                line-height: 1; font-weight: 800; color: #6b5640;
-                font-variant-numeric: tabular-nums; }
-.cells span.goal { background: #ffd23f; box-shadow: inset 0 -3px 0 #c99a00,
-                   inset 0 2px 0 rgba(255,255,255,.6); }
-.cells span.goal b { color: #6b3f00; }
-/* A little crown on 100, because getting there is the game. */
-.cells span.goal::after { content: ""; position: absolute; left: 50%; top: 50%; width: 44%;
-                          height: 30%; margin: -6% 0 0 -22%; background: #fff7d1;
-                          clip-path: polygon(0 100%, 0 20%, 25% 55%, 50% 0, 75% 55%, 100% 20%,
-                                             100% 100%);
-                          filter: drop-shadow(0 1px 0 #a87800); }
+/* The pixels stay pixels. A canvas scaled up the ordinary way is smoothed, and a smoothed
+   pixel-art hill is a blurred photograph of one. Each declaration for the browsers that
+   know it; the last one a browser understands wins. */
+.blocks { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block;
+          image-rendering: -webkit-optimize-contrast; image-rendering: crisp-edges;
+          image-rendering: pixelated;
+          box-shadow: 0 0 0 3px #2b2433, 0 8px 0 3px #1c1724, 0 16px 24px 3px rgba(17,22,31,.25); }
 
-/* The snakes and ladders, drawn once per board in one SVG over the squares, with the same
-   white sticker edge as the people. */
-.lines { position: absolute; left: 0; top: 0; width: calc(var(--c) * 10);
-         height: calc(var(--c) * 10); overflow: visible; pointer-events: none; }
-.lines .rail { stroke: #c0803f; }
-.lines .rail-edge { stroke: #5a3417; }
-.lines .rail-cut { stroke: #ffffff; }
-
-/* The strip under the board where everybody waits before their first roll: a path of
-   earth with the word on it. */
-.start { position: absolute; left: 0; top: calc(var(--c) * 10.12); height: calc(var(--c) * .63);
-         right: 0; display: flex; align-items: center; justify-content: flex-end;
-         padding-right: 8px; font-size: 10.5px; font-weight: 800; letter-spacing: .12em;
-         text-transform: uppercase; color: #fff3d6; border-radius: 0 0 8px 8px;
-         background: #8a5a2e; }
-
-/* A snake's tongue. Ten of them, each a few pixels, on their own clocks. */
-@keyframes flick { 0%, 82%, 100% { transform: scaleX(0); } 88%, 94% { transform: scaleX(1); } }
-.board .lines .tongue { transform-box: fill-box; transform-origin: 0 50%;
-                        animation: flick 4.2s ease-in-out var(--off, 0s) infinite; }
+/* Over the paint: the snakes' tongues, which are the one part of a snake that moves. */
+.lines { position: absolute; inset: 0; pointer-events: none; }
+.lines .tongue { position: absolute; width: calc(var(--c) * .26); height: calc(var(--c) * .08);
+                 margin-top: calc(var(--c) * -.04); background: #e0304a;
+                 transform-origin: 0 50%; transform: rotate(var(--a)) scaleX(0);
+                 animation: flick 4.2s steps(1, end) var(--off, 0s) infinite; }
+/* Stepped, not eased: in pixel art a thing is out or in, and never a blur of half-way. */
+@keyframes flick {
+  0%, 82%, 100% { transform: rotate(var(--a)) scaleX(0); }
+  86%           { transform: rotate(var(--a)) scaleX(.6); }
+  89%, 94%      { transform: rotate(var(--a)) scaleX(1); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   /* board.css switches off everything on a board; the tongues are also put away rather
      than left frozen half out. */
   .board *, .lines .tongue { animation: none !important; }
-  .lines .tongue { transform: scaleX(0); }
+  .lines .tongue { transform: rotate(var(--a)) scaleX(0); }
 }

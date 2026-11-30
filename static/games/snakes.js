@@ -28,9 +28,6 @@
      couple — red and yellow is the commonest game there is. Purple and orange exist for
      the fifth and sixth. */
   var COLOURS = ["red", "yellow", "blue", "green", "purple", "orange"];
-  /* The snakes are in colours nobody is wearing, so a snake is never mistaken for a
-     player and a player never disappears into a snake. */
-  var SNAKES = [["#2f8f83", "#1d5d55"], ["#6f8a2a", "#495c1a"], ["#a2557a", "#723a55"]];
 
   function el(id) { return document.getElementById(id); }
   function csrf() {
@@ -67,17 +64,44 @@
   }
   function mine(seat) { return seat === state.you; }
 
-  /* ---------- the board, in squares ----------
-     Everything is worked out in squares — a board ten wide — and turned into pixels only
-     at the last moment, so the same arithmetic draws the board, places the pieces and
-     moves them, whatever size the screen made the board. */
-  function centre(n) {
+  /* ---------- the board, in blocks ----------
+     A hill of grass blocks, a hundred of them, each row of ten one step higher than the
+     row in front of it — so every block shows its grass top and the dirt face of its front,
+     the way a stack of real blocks does seen from just above. 100 is at the top of the hill.
+
+     It is pixel art, and really pixel art: the whole hill is painted once into a canvas a
+     hundred and sixty pixels wide, then scaled up with the pixels kept hard. Sixteen of
+     those pixels make a square; ten of them make its top, six its front.
+
+     Seen a little from the right as well as from above, so every block is a cube: a grass
+     top, a dirt front, and its right side in shade. And not every block is the same height
+     — some stand a pixel or two proud of their neighbours, the way blocks do — so a hop
+     along a row goes up and down a little as well as along.
+
+     Everything that moves is worked out in squares — `x` along the row, `y` down the
+     screen, both in sixteens — so the same arithmetic paints the hill, stands people on
+     it and walks them up and down it, whatever size the screen made it. */
+  var BP = 16, TOP = 10, FRONT = 6, STEP = TOP + FRONT, SIDE = 3, PAD = 4;
+  var WIDE = 10 * BP, TALL = PAD + 10 * STEP + 16;     // the hill, and the path below it
+
+  function place(n) {
     var row = Math.floor((n - 1) / 10), col = (n - 1) % 10;
     if (row % 2) { col = 9 - col; }                  // back and forth, the way it is read
-    return { x: col + 0.5, y: 9 - row + 0.5 };
+    return { row: row, col: col, x0: col * BP, y0: PAD + (9 - row) * STEP, lift: lift(n) };
+  }
+  /* How far a block stands proud: nought, one or two pixels, the same every time. */
+  function lift(n) {
+    if (n === LAST) { return 2; }
+    return [0, 0, 1, 1, 2][Math.floor(grain(n, 7, 9) * 5)];
   }
 
-  /* A snake is one curve, used twice: once to draw it and once to slide down it. Keeping
+  /* The middle of a block's top, where somebody standing on it stands. */
+  function centre(n) {
+    var p = place(n);
+    return { x: p.col + 0.5, y: (p.y0 - p.lift + TOP * 0.5) / BP };
+  }
+
+  /* A snake is one curve, used twice: once to paint it and once to slide down it. Keeping
      the two the same function is what makes somebody go down the snake that is drawn,
      rather than down a straight line beside it. */
   var curves = {};
@@ -95,114 +119,214 @@
              y: a * p[0].y + b * p[1].y + c * p[2].y + d * p[3].y };
   }
 
-  function drawCells() {
-    var cells = el("cells");
-    if (cells.firstChild) { return; }
-    for (var top = 0; top < 10; top += 1) {
-      var row = 9 - top;
-      for (var col = 0; col < 10; col += 1) {
-        var n = row * 10 + (row % 2 ? 10 - col : col + 1);
-        var cell = make("span", "k" + ((row + col) % 4) + (n === LAST ? " goal" : ""));
-        cell.appendChild(make("b", null, String(n)));
-        cells.appendChild(cell);
+  /* ---------- painting it, pixel by pixel ---------- */
+  var px = null;
+  function put(x, y, c) {
+    x = Math.round(x); y = Math.round(y);
+    if (x < 0 || y < 0 || x >= WIDE || y >= TALL) { return; }
+    var i = (y * WIDE + x) * 4;
+    px[i] = c[0]; px[i + 1] = c[1]; px[i + 2] = c[2]; px[i + 3] = 255;
+  }
+  /* The same speckle every time for the same pixel: the hill is a place, not a dice roll. */
+  function grain(x, y, salt) {
+    var h = (x * 374761393 + y * 668265263 + (salt || 0) * 2147483647) | 0;
+    h = (h ^ (h >>> 13)) * 1274126177;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  }
+  function tone(c, k) { return [Math.min(255, c[0] * k), Math.min(255, c[1] * k), Math.min(255, c[2] * k)]; }
+
+  var GRASS = [[126, 200, 80], [112, 186, 70]];
+  var DIRT = [134, 90, 52], SHADOW_LINE = [70, 46, 28], INK = [43, 36, 51];
+  var GOLD = [255, 207, 51], GOLD_FACE = [204, 146, 0];
+
+  /* A three-by-five pixel font: the numbers, and the five letters of START. */
+  var FONT = {
+    "0": "111101101101111", "1": "010110010010111", "2": "111001111100111",
+    "3": "111001111001111", "4": "101101111001001", "5": "111100111001111",
+    "6": "111100111101111", "7": "111001001010010", "8": "111101111101111",
+    "9": "111101111001111", "S": "011100010001110", "T": "111010010010010",
+    "A": "010101111101101", "R": "110101110101101"
+  };
+  function write(text, x, y, colour, under) {
+    String(text).split("").forEach(function (ch, k) {
+      var g = FONT[ch];
+      if (!g) { return; }
+      for (var i = 0; i < 15; i += 1) {
+        if (g[i] !== "1") { continue; }
+        var gx = x + k * 4 + (i % 3), gy = y + Math.floor(i / 3);
+        if (under) { put(gx + 1, gy + 1, under); }
+        put(gx, gy, colour);
+      }
+    });
+  }
+
+  /* One cube. Its top is a parallelogram that leans right as it goes back; its front is a
+     rectangle; its right side fills the wedge between them, in shade. Drawn from the back
+     row forwards, so a block nearer you always covers the one behind it. */
+  function block(n) {
+    var p = place(n), x0 = p.x0, gold = n === LAST;
+    var y0 = p.y0 - p.lift, wide = BP - SIDE;
+    var top = gold ? GOLD : GRASS[(p.row + p.col) % 2];
+    var face = gold ? GOLD_FACE : DIRT, side = tone(face, 0.62);
+    for (var i = 0; i < TOP; i += 1) {                // the grass on top
+      var lean = Math.round(SIDE * (TOP - 1 - i) / (TOP - 1));
+      for (var x = 0; x < wide; x += 1) {
+        var g = grain(x0 + x, y0 + i, 1), c = top;
+        if (g < 0.16) { c = tone(top, 1.14); } else if (g > 0.9) { c = tone(top, 0.84); }
+        if (i === 0) { c = tone(top, 1.22); }         // the back edge catches the light
+        if (x === 0) { c = tone(top, 0.9); }
+        put(x0 + lean + x, y0 + i, c);
+      }
+      for (x = wide + lean; x < BP; x += 1) {         // the side, under the top's right edge
+        put(x0 + x, y0 + i, tone(side, x === wide + lean ? 1.25 : 1));
+      }
+    }
+    var tall = FRONT + p.lift;
+    for (var j = 0; j < tall; j += 1) {               // the front, and the side beside it
+      for (x = 0; x < wide; x += 1) {
+        var d = grain(x0 + x, y0 + TOP + j, 2), f = face;
+        if (d < 0.2) { f = tone(face, 1.16); } else if (d > 0.86) { f = tone(face, 0.8); }
+        /* The grass hangs over the edge a pixel or three, the way it does. */
+        var drip = 1 + Math.floor(grain(x0 + x, p.y0, 3) * 2.4);
+        if (!gold && j < drip) { f = tone(GRASS[1], j ? 0.8 : 0.92); }
+        if (j === tall - 1) { f = SHADOW_LINE; }
+        if (x === 0) { f = tone(f, 0.84); }
+        put(x0 + x, y0 + TOP + j, f);
+      }
+      var fromBottom = tall - 1 - j;
+      for (var m = 0; m < SIDE; m += 1) {
+        if (m > fromBottom) { break; }                // the side's lower edge rises away
+        var s = grain(x0 + wide + m, y0 + TOP + j, 4) < 0.18 ? tone(side, 1.15) : side;
+        if (!gold && j < 2) { s = tone(GRASS[1], 0.62); }
+        put(x0 + wide + m, y0 + TOP + j, s);
+      }
+    }
+    if (gold) {                                       // the top of the hill, in gold
+      write("100", x0 + 2, y0 + 3, [107, 63, 0], [255, 236, 150]);
+      [[12, 1], [11, 2], [13, 2], [12, 3]].forEach(function (s) {
+        put(x0 + s[0], y0 + s[1], [255, 250, 220]);    // a glint
+      });
+      return;
+    }
+    write(String(n), x0 + 3, y0 + 3, [255, 255, 255], tone(top, 0.58));
+  }
+
+  function disc(cx, cy, r, colour) {
+    for (var y = Math.floor(-r); y <= Math.ceil(r); y += 1) {
+      for (var x = Math.floor(-r); x <= Math.ceil(r); x += 1) {
+        if (x * x + y * y <= r * r + r * 0.6) { put(cx + x, cy + y, colour); }
       }
     }
   }
-
-  function stroke(into, x1, y1, x2, y2, width, cls) {
-    into.appendChild(svgEl("path", {
-      d: "M" + x1.toFixed(3) + "," + y1.toFixed(3) + " L" + x2.toFixed(3) + "," + y2.toFixed(3),
-      "class": cls, fill: "none", "stroke-width": width, "stroke-linecap": "round" }));
+  function line(x1, y1, x2, y2, r, colour) {
+    var steps = Math.max(1, Math.ceil(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1))));
+    for (var i = 0; i <= steps; i += 1) {
+      disc(x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps, r, colour);
+    }
   }
 
-  function drawLadder(svg, from, to) {
+  /* A ladder leans from the block it starts on up the hill to the block it ends on. */
+  var WOOD = [214, 150, 80], WOOD_DARK = [150, 94, 42];
+  function ladder(from, to) {
     var p = centre(from), q = centre(to);
-    var dx = q.x - p.x, dy = q.y - p.y, len = Math.sqrt(dx * dx + dy * dy);
-    var ux = dx / len, uy = dy / len, nx = -uy * 0.2, ny = ux * 0.2;
-    var x1 = p.x - ux * 0.18, y1 = p.y - uy * 0.18, x2 = q.x + ux * 0.18, y2 = q.y + uy * 0.18;
-    var g = svgEl("g", {});
-    var rungs = Math.max(2, Math.round(len / 0.36));
-    [-1, 1].forEach(function (s) {
-      stroke(g, x1 + nx * s, y1 + ny * s, x2 + nx * s, y2 + ny * s, 0.25, "rail-cut");
+    var ax = p.x * BP, ay = p.y * BP + 2, bx = q.x * BP, by = q.y * BP + 1;
+    var dx = bx - ax, dy = by - ay, len = Math.sqrt(dx * dx + dy * dy);
+    var nx = -dy / len * 3.4, ny = dx / len * 3.4;
+    var rungs = Math.max(2, Math.round(len / 6.5));
+    [[1.05, INK], [0.45, WOOD]].forEach(function (pass) {
+      for (var i = 1; i < rungs; i += 1) {
+        var t = i / rungs, cx = ax + dx * t, cy = ay + dy * t;
+        line(cx - nx, cy - ny, cx + nx, cy + ny, pass[0] - 0.25, pass[1]);
+      }
+      [-1, 1].forEach(function (s) {
+        line(ax + nx * s, ay + ny * s, bx + nx * s, by + ny * s, pass[0], pass[1]);
+      });
     });
-    for (var j = 1; j < rungs; j += 1) {
-      var u = j / rungs, ux2 = x1 + (x2 - x1) * u, uy2 = y1 + (y2 - y1) * u;
-      stroke(g, ux2 - nx, uy2 - ny, ux2 + nx, uy2 + ny, 0.17, "rail-cut");
-    }
-    [-1, 1].forEach(function (s) {
-      stroke(g, x1 + nx * s, y1 + ny * s, x2 + nx * s, y2 + ny * s, 0.15, "rail-edge");
+    [-1, 1].forEach(function (s) {                    // the side of each rail in shade
+      line(ax + nx * s + 0.6, ay + ny * s, bx + nx * s + 0.6, by + ny * s, 0.2, WOOD_DARK);
     });
-    for (var i = 1; i < rungs; i += 1) {
-      var t = i / rungs, cx = x1 + (x2 - x1) * t, cy = y1 + (y2 - y1) * t;
-      stroke(g, cx - nx, cy - ny, cx + nx, cy + ny, 0.075, "rail");
-    }
-    [-1, 1].forEach(function (s) {
-      stroke(g, x1 + nx * s, y1 + ny * s, x2 + nx * s, y2 + ny * s, 0.09, "rail");
-    });
-    svg.appendChild(g);
   }
 
-  function drawSnake(svg, head, tail, k) {
+  /* A snake lies along its curve, fattest behind the head, banded, with a pale belly
+     line, two eyes and a tongue. */
+  /* In colours nobody is wearing, so a snake is never mistaken for a player and a player
+     never disappears into a snake: lime, pink and teal. */
+  var HUES = [[[150, 196, 52], [104, 146, 30]], [[222, 98, 148], [168, 60, 108]],
+              [[44, 170, 160], [26, 116, 110]]];
+  var tongues = [];
+  function snake(head, tail, k) {
     var pts = curves[head] = snakeCurve(head, tail, k);
-    var hue = SNAKES[k % SNAKES.length];
-    var N = 28, left = [], right = [], spine = [];
-    for (var i = 0; i <= N; i += 1) {
-      var t = i / N, p = along(pts, t);
-      var q = along(pts, Math.min(1, t + 0.01)), r = along(pts, Math.max(0, t - 0.01));
-      var tx = q.x - r.x, ty = q.y - r.y, tl = Math.sqrt(tx * tx + ty * ty) || 1;
-      /* Thickest just behind the head, tapering to a point: a constant-width stroke is a
-         hose, and a hose is not frightening. */
-      var w = 0.17 * (1 - 0.82 * Math.pow(t, 1.3)) * (t < 0.08 ? 0.82 + t * 2.2 : 1);
-      left.push((p.x - ty / tl * w).toFixed(3) + "," + (p.y + tx / tl * w).toFixed(3));
-      right.unshift((p.x + ty / tl * w).toFixed(3) + "," + (p.y - tx / tl * w).toFixed(3));
-      if (i >= 2 && i <= N * 0.72) { spine.push(p.x.toFixed(3) + "," + p.y.toFixed(3)); }
+    var hue = HUES[k % HUES.length];
+    var a = centre(head), b = centre(tail);
+    var len = Math.sqrt(Math.pow((b.x - a.x) * BP, 2) + Math.pow((b.y - a.y) * BP, 2));
+    var n = Math.max(30, Math.round(len * 2.2)), body = [];
+    for (var i = 0; i <= n; i += 1) {
+      var t = i / n, p = along(pts, t);
+      body.push({ x: p.x * BP, y: p.y * BP, r: 2.9 * (1 - 0.7 * Math.pow(t, 1.2)) + 0.5, t: t });
     }
-    var g = svgEl("g", {});
-    var outline = "M" + left.join(" L") + " L" + right.join(" L") + " Z";
-    g.appendChild(svgEl("path", { d: outline, fill: "#ffffff", stroke: "#ffffff",
-                                  "stroke-width": "0.12", "stroke-linejoin": "round" }));
-    g.appendChild(svgEl("path", { d: outline, fill: hue[0], stroke: "#2b2433",
-                                  "stroke-width": "0.035", "stroke-linejoin": "round" }));
-    g.appendChild(svgEl("path", { d: "M" + spine.join(" L"), fill: "none", stroke: hue[1],
-                                  "stroke-width": "0.075", "stroke-linecap": "round",
-                                  "stroke-dasharray": "0.06 0.17", opacity: ".85" }));
-    /* The head points away from the body, and has eyes. That is the whole difference
-       between a snake and a squiggle. */
-    var h0 = along(pts, 0), h1 = along(pts, 0.06);
-    var turn = Math.atan2(h0.y - h1.y, h0.x - h1.x) * 180 / Math.PI;
-    var face = svgEl("g", { transform: "translate(" + h0.x.toFixed(3) + " " + h0.y.toFixed(3)
-                                       + ") rotate(" + turn.toFixed(1) + ")" });
-    face.appendChild(svgEl("path", { "class": "tongue", fill: "none", stroke: "#d6334b",
-                                     "stroke-width": "0.035", "stroke-linecap": "round",
-                                     d: "M.26,0 L.44,0 L.52,-.06 M.44,0 L.52,.06",
-                                     style: "--off:-" + (k * 0.7).toFixed(1) + "s" }));
-    face.appendChild(svgEl("ellipse", { cx: "0.04", cy: "0", rx: "0.27", ry: "0.2",
-                                        fill: "#ffffff", stroke: "#ffffff",
-                                        "stroke-width": "0.12" }));
-    face.appendChild(svgEl("ellipse", { cx: "0.04", cy: "0", rx: "0.27", ry: "0.2",
-                                        fill: hue[0], stroke: "#2b2433",
-                                        "stroke-width": "0.035" }));
-    [-1, 1].forEach(function (s) {
-      face.appendChild(svgEl("circle", { cx: "0.12", cy: String(s * 0.09), r: "0.065",
-                                         fill: "#ffffff" }));
-      face.appendChild(svgEl("circle", { cx: "0.14", cy: String(s * 0.09), r: "0.034",
-                                         fill: "#1b1f2a" }));
+    body.forEach(function (s) { disc(s.x, s.y, s.r + 1, INK); });
+    body.forEach(function (s, i) {
+      disc(s.x, s.y, s.r, Math.floor(i / (n / (len / 3.2))) % 2 ? hue[1] : hue[0]);
     });
-    g.appendChild(face);
-    svg.appendChild(g);
+    body.forEach(function (s) { if (s.r > 1.6) { put(s.x - 1, s.y - 1, tone(hue[0], 1.3)); } });
+    var h = body[0], h2 = body[3], ang = Math.atan2(h.y - h2.y, h.x - h2.x);
+    disc(h.x, h.y, 4.2, INK);
+    disc(h.x, h.y, 3.3, hue[0]);
+    var ex = -Math.sin(ang), ey = Math.cos(ang), fx = Math.cos(ang), fy = Math.sin(ang);
+    [-1, 1].forEach(function (s) {
+      put(h.x + ex * 1.6 * s + fx, h.y + ey * 1.6 * s + fy, [255, 255, 255]);
+      put(h.x + ex * 1.6 * s + fx * 1.8, h.y + ey * 1.6 * s + fy * 1.8, INK);
+    });
+    tongues.push({ x: (h.x + fx * 4) / BP, y: (h.y + fy * 4) / BP, a: ang, k: k });
   }
 
-  var drawn = false;
-  function drawLines(board) {
-    if (drawn || !board) { return; }
-    drawn = true;
-    var svg = el("lines");
+  var painted = false;
+  function paintBoard(board) {
+    if (painted || !board) { return; }
+    painted = true;
+    var canvas = el("blocks"), ctx = canvas.getContext && canvas.getContext("2d");
+    if (!ctx) { return; }
+    canvas.width = WIDE;
+    canvas.height = TALL;
+    var image = ctx.createImageData(WIDE, TALL);
+    px = image.data;
+    /* Behind and between the blocks: deep shade, which is what the gaps between real
+       blocks look like. */
+    for (var y = 0; y < TALL; y += 1) {
+      for (var x = 0; x < WIDE; x += 1) { put(x, y, y < PAD ? [120, 196, 238] : [46, 34, 30]); }
+    }
+    for (var row = 9; row >= 0; row -= 1) {           // back row first
+      for (var k = 1; k <= 10; k += 1) { block(row * 10 + k); }
+    }
+    /* The path along the bottom, where everybody waits for their first roll. */
+    var path = PAD + 10 * STEP;
+    for (y = path; y < TALL; y += 1) {
+      for (x = 0; x < WIDE; x += 1) {
+        var g = grain(x, y, 5), c = [176, 128, 80];
+        if (g < 0.12) { c = [196, 150, 100]; } else if (g > 0.93) { c = [140, 98, 58]; }
+        if (y === path) { c = [70, 46, 28]; }
+        put(x, y, c);
+      }
+    }
+    write("START", WIDE - 22, path + 6, [255, 243, 214], [92, 60, 34]);
     /* Ladders first, so a snake that crosses one lies over it. */
     Object.keys(board.ladders).forEach(function (from) {
-      drawLadder(svg, Number(from), board.ladders[from]);
+      ladder(Number(from), board.ladders[from]);
     });
     Object.keys(board.snakes).forEach(function (head, k) {
-      drawSnake(svg, Number(head), board.snakes[head], k);
+      snake(Number(head), board.snakes[head], k);
+    });
+    ctx.putImageData(image, 0, 0);
+    px = null;
+    /* The tongues flick, so they are the one part of a snake that is not paint. */
+    var over = el("lines");
+    tongues.forEach(function (t) {
+      var node = make("i", "tongue");
+      node.style.left = (t.x * 10) + "%";
+      node.style.top = (t.y / (TALL / BP) * 100) + "%";
+      node.style.setProperty("--a", (t.a * 180 / Math.PI).toFixed(0) + "deg");
+      node.style.setProperty("--off", "-" + (t.k * 0.7).toFixed(1) + "s");
+      over.appendChild(node);
     });
   }
 
@@ -214,8 +338,8 @@
   function size() {
     var box = el("boardbox"), board = el("board");
     if (!box || !box.clientWidth) { return; }
-    /* Nine pixels of wooden frame round the squares, and its lip underneath. */
-    var room = Math.min((box.clientWidth - 20) / 10, (box.clientHeight - 52) / 10.75);
+    /* A dark pixel border round the hill, and its shadow underneath. */
+    var room = Math.min((box.clientWidth - 12) / 10, (box.clientHeight - 40) / (TALL / BP));
     var c = Math.max(18, Math.floor(room * 10) / 10);
     if (c === cell && board.style.getPropertyValue("--c")) { return; }
     cell = c;
@@ -256,14 +380,14 @@
     Object.keys(groups).forEach(function (key) {
       var sq = Number(key), group = groups[key], k = group.length;
       group.forEach(function (seat, i) {
-        if (sq <= 0) { out[seat] = { x: 0.6 + seat * 0.86, y: 10.52, s: 1 }; return; }
+        if (sq <= 0) { out[seat] = { x: 0.6 + seat * 0.86, y: (PAD + 10 * STEP + 11) / BP, s: 1 }; return; }
         var c = centre(sq), spread = k > 2 ? 0.28 : 0.4;
-        out[seat] = { x: c.x + (i - (k - 1) / 2) * spread, y: c.y + 0.3, s: k > 2 ? 0.8 : 1 };
+        out[seat] = { x: c.x + (i - (k - 1) / 2) * spread, y: c.y + 0.14, s: k > 2 ? 0.8 : 1 };
       });
     });
     return out;
   }
-  function onSquare(sq) { return { x: centre(sq).x, y: centre(sq).y + 0.3, s: 1 }; }
+  function onSquare(sq) { return { x: centre(sq).x, y: centre(sq).y + 0.14, s: 1 }; }
 
   /* A spot, in pixels, as the one transform that puts somebody there. Always the same
      two functions in the same order, so any two of them blend into each other cleanly. */
@@ -372,7 +496,7 @@
         for (var i = 1; i <= 14; i += 1) {
           var at = curve ? along(curve, i / 14) : { x: a.x + (b.x - a.x) * i / 14,
                                                     y: a.y + (b.y - a.y) * i / 14 };
-          stops.push({ p: { x: at.x, y: at.y + 0.3, s: 1 },
+          stops.push({ p: { x: at.x, y: at.y + 0.14, s: 1 },
                        t: base + span * Math.pow(i / 14, 0.72), ease: "linear" });
         }
         t = base + span;
@@ -670,8 +794,7 @@
     }
 
     lobby.hidden = true; over.hidden = true; play.hidden = false;
-    drawCells();
-    drawLines(game.board);
+    paintBoard(game.board);
     size();
     chips(game);
     layout(true);
