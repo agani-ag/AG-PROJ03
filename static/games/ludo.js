@@ -413,6 +413,13 @@
       if (last.captured && last.captured.length) { sendHome(last.captured); }
       shown = game.pieces.map(function (l) { return l.slice(); });
       layout(true);
+      /* Whoever captured somebody or got home cheers; whoever was sent back gets a fright
+         on the way. */
+      if (last.kind === "move") {
+        var caught = last.captured || [];
+        if (caught.length || last.home) { People.react(pieces[keyOf(last.seat, last.piece)], "cheer"); }
+        caught.forEach(function (c) { People.react(pieces[keyOf(c[0], c[1])], "shock"); });
+      }
       if (state.game) { chips(state.game); say(state.game); offer(state.game); }
       if (holding) { overSoon(); }
     }
@@ -452,7 +459,7 @@
                            : " rolled a " + last.roll;
     var after = "";
     if (last.kind === "roll") {
-      text += you ? " — pick who goes." : " and is choosing who goes.";
+      text += you ? " — pick a number to move." : " and is choosing who goes.";
     } else if (last.kind === "pass") {
       text += last.reason === "sixes" ? " — three sixes in a row, so the turn passes."
                                        : " — nobody could move.";
@@ -487,35 +494,81 @@
   /* ---------- the choice, in words ----------
      The people you can move put their hands up on the board. The same choice is here as
      buttons as well, for a thumb that would rather not aim at somebody twenty pixels wide
-     and for anybody who cannot see the board at all. */
-  function describe(place, rolled) {
-    if (place === YARD) { return "Bring one out"; }
-    var to = place + rolled;
-    var from = place > LAST_ON_TRACK ? "home stretch " + (place - LAST_ON_TRACK) : String(place + 1);
-    if (to >= HOME) { return "From " + from + " to home"; }
-    return "From " + from + " to "
-      + (to > LAST_ON_TRACK ? "home stretch " + (to - LAST_ON_TRACK) : String(to + 1));
+     and for anybody who cannot see the board at all.
+
+     Each choice is a number, and the same number is in three places: on the button, over
+     the head of the one who would go, and on the square they would land on. "From 6 to 10"
+     asked people to count squares on a board that has no numbers on it; this asks them to
+     match a 2 to a 2. And the button says what the move DOES — capture somebody, get one
+     home, bring one out — because that is what the choice is actually about. What it does
+     comes from the server (`plans`), which knows its own rules; nothing is worked out here. */
+  function words(plan, game) {
+    var caught = [];
+    (plan.captures || []).forEach(function (c) {
+      var name = nameOf(c[0]);
+      if (caught.indexOf(name) === -1) { caught.push(name); }
+    });
+    var hit = caught.length ? "capture " + caught.join(" & ") : "";
+    if (plan.home) { return "Get one home!"; }
+    if (plan.opens) { return "Bring a new one out" + (hit ? " — " + hit : ""); }
+    if (hit) { return hit.charAt(0).toUpperCase() + hit.slice(1) + "!"; }
+    if (plan.lane) { return "Into your home lane"; }
+    /* Out on the loop with more than one to choose from: front and back are how people
+       tell their own pieces apart, not by which square they are on. */
+    var out = (game.plans || []).filter(function (p) { return !p.opens; })
+      .map(function (p) { return p.from; });
+    var which = "this one";
+    if (out.length > 1) {
+      if (plan.from === Math.max.apply(null, out)) { which = "your front one"; }
+      else if (plan.from === Math.min.apply(null, out)) { which = "your back one"; }
+    }
+    return "Move " + which + " " + game.roll + (game.roll === 1 ? " step" : " steps")
+      + (plan.safe ? " to a safe square" : "");
   }
+
+  var marks = [];
+  function mark(plans) {
+    marks.forEach(function (m) { if (m.parentNode) { m.parentNode.removeChild(m); } });
+    marks = [];
+    Object.keys(pieces).forEach(function (k) {
+      var tag = pieces[k].querySelector(".tag");
+      if (tag) { pieces[k].removeChild(tag); }
+    });
+    plans.forEach(function (plan, i) {
+      var n = String(i + 1), node = pieces[keyOf(state.you, plan.piece)];
+      if (node) { node.appendChild(make("span", "tag", n)); }
+      /* Placed in squares against `--c`, so a resize moves it with the board for free. */
+      var to = spotOf(state.you, plan.piece, plan.to);
+      var dot = make("span", "dest" + ((plan.captures || []).length ? " hit" : "")
+                             + (plan.home ? " home" : ""));
+      dot.appendChild(make("b", null, n));
+      dot.style.left = "calc(var(--c) * " + to.x.toFixed(3) + ")";
+      dot.style.top = "calc(var(--c) * " + to.y.toFixed(3) + ")";
+      el("board").appendChild(dot);
+      marks.push(dot);
+    });
+  }
+
   function offer(game) {
     var box = el("choices");
     clear(box);
     var can = game.phase === "playing" && game.can_move && !show;
     box.hidden = !can;
+    mark(can ? game.plans || [] : []);
     if (!can) { return; }
-    var seen = {};
-    game.options.forEach(function (piece) {
-      var place = game.pieces[state.you][piece];
-      if (seen[place]) { return; }
-      seen[place] = true;
-      var b = make("button", null, describe(place, game.roll));
+    (game.plans || []).forEach(function (plan, i) {
+      var b = make("button", (plan.captures || []).length || plan.home ? "big" : null);
       b.type = "button";
-      b.addEventListener("click", function () { choose(piece); });
+      b.appendChild(make("span", "num", String(i + 1)));
+      b.appendChild(document.createTextNode(words(plan, game)));
+      b.addEventListener("click", function () { choose(plan.piece); });
       box.appendChild(b);
     });
   }
 
   function choose(piece) {
     if (!state.game || !state.game.can_move || busy) { return; }
+    mark([]);
     send({ what: "move", piece: piece });
   }
 
@@ -526,7 +579,7 @@
     b.className = can ? "btn roll" : "btn ghost roll";
     b.disabled = !can;
     if (game.phase !== "playing") { word.textContent = "Round over"; return; }
-    if (game.can_move) { word.textContent = "Pick who goes"; return; }
+    if (game.can_move) { word.textContent = "Pick a number above"; return; }
     var again = game.last && game.last.again && mine(game.last.seat);
     word.textContent = can ? (again ? "Roll again" : "Roll")
                            : nameOf(game.turn) + "’s turn";
@@ -687,6 +740,18 @@
     }
     button(game);
     clock(game);
+    nudge(game.phase === "playing" && (game.can_roll || game.can_move));
+  }
+
+  /* Your turn, when you are not looking: a short buzz where the phone can, and the tab's
+     title where it cannot. Only on the change, never on every poll. */
+  var wasMine = null, plainTitle = document.title;
+  function nudge(mine) {
+    if (mine && wasMine === false) {
+      try { if (navigator.vibrate) { navigator.vibrate(70); } } catch (e) { /* not allowed */ }
+    }
+    document.title = mine ? "\u25CF Your turn \u2014 " + plainTitle : plainTitle;
+    wasMine = mine;
   }
 
   var seenMoves = state.game ? state.game.moves : 0;

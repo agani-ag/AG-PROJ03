@@ -46,6 +46,12 @@ DEFAULTS = {
     'draw_until': True,
     'seven_zero': False,      # 7 swaps hands with a chosen seat, 0 passes every hand round
     'free_wild_four': False,  # a wild draw four whenever you like, rather than only when stuck
+    # ON. Playing your second-to-last card calls UNO for you. Five seconds to find a button
+    # while your attention is on the card you just played is the hardest thing on this table
+    # for anybody new to it, and the price of missing it is two cards. With it off you call
+    # it yourself, and can be caught. The rules below never read it: it is applied where a
+    # player's move comes in (games/uno/game.py), exactly as a tap on the button would be.
+    'auto_uno': True,
 }
 
 _SYSTEM = random.SystemRandom()

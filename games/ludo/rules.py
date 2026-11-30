@@ -129,6 +129,35 @@ def movable(state, seat, rolled, opts=None):
             if target(place, rolled, opts) is not None]
 
 
+def outcome(state, seat, piece, opts=None):
+    """What moving one piece by the roll in hand would do — worked out, not done.
+
+    The same three questions `_move` answers, asked without touching anything: where it
+    lands, whether it lands safe, and who is standing there to be sent home. The page shows
+    this on the choice it offers ("Capture Hari", "Get one home") so nobody has to count
+    squares on a board with no numbers on it. It is the server saying what its own rules
+    will do, so the page still decides nothing; a test holds this and `_move` to the same
+    answer.
+    """
+    opts = options(opts)
+    place = state['pieces'][seat][piece]
+    to = target(place, state['roll'], opts)
+    if to is None:
+        return None
+    spot = board.square(state['yards'][seat], to)
+    safe = spot is not None and _safe(spot, opts)
+    captures = []
+    if spot is not None and not safe:
+        for other, pieces in enumerate(state['pieces']):
+            if other == seat:
+                continue
+            captures += [[other, i] for i, there in enumerate(pieces)
+                         if board.square(state['yards'][other], there) == spot]
+    return {'piece': piece, 'from': place, 'to': to, 'opens': place == board.YARD,
+            'home': to == board.HOME, 'lane': board.LAST_ON_TRACK < to < board.HOME,
+            'safe': safe, 'captures': captures}
+
+
 def _choices(state, seat, rolled, opts):
     """The moves that are actually different. Two pieces in the yard, or two on the same
     square, are the same move — so a roll with only one of those is not a choice at all."""
@@ -368,6 +397,10 @@ def view(state, seat, opts=None):
         'yards': list(state['yards']),
         'pieces': [list(p) for p in state['pieces']],
         'options': movable(state, state['turn'], state['roll'], opts) if choosing else [],
+        # One per move that is actually different, with what it would do — see `outcome`.
+        'plans': [outcome(state, state['turn'], piece, opts)
+                  for piece in _choices(state, state['turn'], state['roll'], opts)]
+                 if choosing else [],
         'last': dict(state['last']) if state['last'] else None,
         'moves': state['moves'],
         'winner': state['winner'],

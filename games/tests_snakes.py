@@ -56,11 +56,41 @@ def fresh(seats=2, first=0, opts=None, at=None):
 
 class TheBoardTests(TestCase):
 
-    def test_it_is_the_classic_layout(self):
-        self.assertEqual(len(board.LADDERS), 9)
-        self.assertEqual(len(board.SNAKES), 10)
-        self.assertEqual(board.LADDERS[28], 84)
-        self.assertEqual(board.SNAKES[87], 24)
+    def test_it_is_the_simple_board(self):
+        """Seven ladders and five snakes — more ups than downs, and few enough that the
+        numbers can still be read on a phone."""
+        self.assertEqual(len(board.LADDERS), 7)
+        self.assertEqual(len(board.SNAKES), 5)
+        self.assertGreater(len(board.LADDERS), len(board.SNAKES))
+        self.assertEqual(board.LADDERS[36], 64)
+        self.assertEqual(board.SNAKES[88], 67)
+
+    def test_no_snake_undoes_more_than_about_two_rows(self):
+        """The old board had 87 to 24 and 62 to 19: one roll, most of a game gone."""
+        for head, tail in board.SNAKES.items():
+            with self.subTest(snake=head):
+                self.assertLessEqual(head - tail, 22)
+
+    def test_nothing_crosses_anything(self):
+        """Two snakes, two ladders or one of each crossing is the tangle this board was
+        simplified to get rid of. Each is a line between the middles of its two squares,
+        and no two of those lines meet."""
+        def where(n):
+            row, col = (n - 1) // 10, (n - 1) % 10
+            return (9 - col if row % 2 else col) + 0.5, row + 0.5
+
+        def turn(a, b, c):
+            v = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+            return (v > 1e-9) - (v < -1e-9)
+
+        lines = [(where(a), where(b), (a, b))
+                 for a, b in list(board.LADDERS.items()) + list(board.SNAKES.items())]
+        for i, (p1, p2, one) in enumerate(lines):
+            for q1, q2, other in lines[i + 1:]:
+                crosses = (turn(p1, p2, q1) * turn(p1, p2, q2) < 0
+                           and turn(q1, q2, p1) * turn(q1, q2, p2) < 0)
+                with self.subTest(one=one, other=other):
+                    self.assertFalse(crosses)
 
     def test_ladders_go_up_and_snakes_go_down(self):
         self.assertTrue(all(top > foot for foot, top in board.LADDERS.items()))
@@ -90,19 +120,19 @@ class ARollTests(TestCase):
         self.assertEqual(state['turn'], 1, 'a three passes the turn')
 
     def test_a_ladder_takes_you_up(self):
-        state, _ = rules.roll(fresh(at=[24, 0]), 0, NOW, Dice(4))       # 28 -> 84
-        self.assertEqual(state['at'][0], 84)
-        self.assertEqual(state['last']['landed'], 28)
+        state, _ = rules.roll(fresh(at=[32, 0]), 0, NOW, Dice(4))       # 36 -> 64
+        self.assertEqual(state['at'][0], 64)
+        self.assertEqual(state['last']['landed'], 36)
         self.assertEqual(state['last']['via'], 'ladder')
 
     def test_a_snake_takes_you_down(self):
-        state, _ = rules.roll(fresh(at=[84, 0]), 0, NOW, Dice(3))       # 87 -> 24
-        self.assertEqual(state['at'][0], 24)
-        self.assertEqual(state['last']['landed'], 87)
+        state, _ = rules.roll(fresh(at=[84, 0]), 0, NOW, Dice(4))       # 88 -> 67
+        self.assertEqual(state['at'][0], 67)
+        self.assertEqual(state['last']['landed'], 88)
         self.assertEqual(state['last']['via'], 'snake')
 
-    def test_the_very_first_square_is_a_ladder(self):
-        state, _ = rules.roll(fresh(), 0, NOW, Dice(1))                 # 0 -> 1 -> 38
+    def test_a_two_off_the_start_is_a_ladder(self):
+        state, _ = rules.roll(fresh(), 0, NOW, Dice(2))                 # 0 -> 2 -> 38
         self.assertEqual(state['at'][0], 38)
 
     def test_rolling_out_of_turn_is_refused(self):
@@ -120,19 +150,35 @@ class TheEndTests(TestCase):
         self.assertIsNone(state['turn_until'], 'a finished round has no clock running')
         self.assertEqual(rules.round_points(state), 1)
 
-    def test_overshooting_bounces_you_back(self):
-        """97 and a five is 102, which is two past the end: back to 98 — which is a snake."""
+    def test_by_default_any_roll_past_a_hundred_wins(self):
+        """Asked for: nobody goes back down the board between 90 and 100."""
+        self.assertFalse(rules.DEFAULTS['exact_finish'])
         state, _ = rules.roll(fresh(at=[97, 40]), 0, NOW, Dice(5))
-        self.assertTrue(state['last']['bounced'])
-        self.assertEqual(state['last']['landed'], 98)
-        self.assertEqual(state['at'][0], 78, '98 is a snake down to 78')
-        self.assertEqual(state['phase'], 'playing')
-
-    def test_without_an_exact_finish_any_overshoot_wins(self):
-        opts = {'exact_finish': False}
-        state, _ = rules.roll(fresh(at=[97, 40], opts=opts), 0, NOW, Dice(5), opts)
         self.assertEqual(state['at'][0], 100)
         self.assertEqual(state['winner'], 0)
+
+    def test_with_an_exact_finish_a_roll_too_big_stays_put(self):
+        """Never back: 97 and a five is not used, and 97 is where they stay."""
+        opts = {'exact_finish': True}
+        state, _ = rules.roll(fresh(at=[97, 40], opts=opts), 0, NOW, Dice(5), opts)
+        self.assertTrue(state['last']['short'])
+        self.assertEqual(state['at'][0], 97)
+        self.assertEqual(state['last']['landed'], 97)
+        self.assertIsNone(state['last']['via'])
+        self.assertEqual(state['phase'], 'playing')
+        state, _ = rules.roll(fresh(at=[97, 40], opts=opts), 0, NOW, Dice(3), opts)
+        self.assertEqual(state['winner'], 0, 'the exact number still wins')
+
+    def test_no_roll_anywhere_ever_moves_anybody_backwards_except_a_snake(self):
+        for exact in (False, True):
+            opts = {'exact_finish': exact}
+            for start in range(0, 100):
+                for n in range(1, 7):
+                    landed, to, via, short = rules.step(start, n, rules.options(opts))
+                    with self.subTest(exact=exact, start=start, roll=n):
+                        self.assertGreaterEqual(landed, start)
+                        if via != 'snake':
+                            self.assertGreaterEqual(to, start)
 
     def test_nobody_can_roll_once_it_is_over(self):
         state, _ = rules.roll(fresh(at=[97, 40]), 0, NOW, Dice(3))
@@ -214,8 +260,8 @@ class WhatABrowserSeesTests(TestCase):
 
     def test_it_carries_the_board_so_the_page_never_keeps_its_own(self):
         seen = rules.view(fresh(), 0)
-        self.assertEqual(seen['board']['ladders']['28'], 84)
-        self.assertEqual(seen['board']['snakes']['87'], 24)
+        self.assertEqual(seen['board']['ladders']['36'], 64)
+        self.assertEqual(seen['board']['snakes']['88'], 67)
         self.assertEqual(seen['turn_seconds'], TURN_SECONDS)
 
     def test_only_the_seat_whose_turn_it_is_may_roll(self):
@@ -524,7 +570,7 @@ class TheBoardPageTests(TestCase):
         self.assertEqual(boot['game_key'], 'snakes')
         self.assertEqual(boot['game']['at'], [0, 0, 0])
         self.assertTrue(boot['game']['can_roll'])
-        self.assertEqual(boot['game']['board']['ladders']['28'], 84)
+        self.assertEqual(boot['game']['board']['ladders']['36'], 64)
 
     def test_rolling_through_the_view(self):
         service.start(self.room, rng=Dice(first=0))
@@ -668,11 +714,11 @@ class NothingOnTheBoardMovesIfAskedTests(TestCase):
 
 
 class TheHillOfBlocksTests(TestCase):
-    """The board is pixel art painted into a canvas a hundred and sixty pixels wide, and it
-    only looks right while three files agree about its size: the canvas in the page, the
-    numbers the script paints with, and the shape the stylesheet gives it on screen. Let any
-    one drift and the hill is stretched, the people stand off their blocks, or the pixels
-    are smeared into a blur."""
+    """The board is an isometric island of pixel-art blocks painted into one small canvas,
+    and it only looks right while three files agree about its size: the canvas in the page,
+    the numbers the script paints with, and the shape the stylesheet gives it on screen. Let
+    any one drift and the island is stretched, the people stand off their blocks, or the
+    pixels are smeared into a blur."""
 
     def setUp(self):
         self.js = (STATIC / 'snakes.js').read_text(encoding='utf-8')
@@ -681,18 +727,20 @@ class TheHillOfBlocksTests(TestCase):
                      / 'room_snakes.html').read_text(encoding='utf-8')
 
     def numbers(self):
-        found = re.search(r'var BP = (\d+), TOP = (\d+), FRONT = (\d+), STEP = TOP \+ FRONT, SIDE = (\d+), PAD = (\d+);', self.js).groups()
-        found = dict(zip(('BP', 'TOP', 'FRONT', 'SIDE', 'PAD'), found))
-        n = {k: int(v) for k, v in found.items()}
-        n['STEP'] = n['TOP'] + n['FRONT']
-        return n, 10 * n['BP'], n['PAD'] + 10 * n['STEP'] + 16
+        found = re.search(r'var BP = (\d+), RISE = (\d+), DEPTH = (\d+), HEAD = (\d+);',
+                          self.js).groups()
+        n = dict(zip(('BP', 'RISE', 'DEPTH', 'HEAD'), (int(v) for v in found)))
+        n['Y0'] = n['HEAD'] + 9 * n['RISE'] + 3
+        tall = n['Y0'] + 18 * (n['BP'] // 4) + n['BP'] // 4 + n['DEPTH'] + 2
+        return n, 10 * n['BP'], tall
 
     def test_the_canvas_is_the_size_the_script_paints(self):
         _, wide, tall = self.numbers()
         canvas = re.search(r'<canvas[^>]*id="blocks"[^>]*>', self.page).group(0)
         self.assertIn('width="%d"' % wide, canvas)
         self.assertIn('height="%d"' % tall, canvas)
-        self.assertIn('var WIDE = 10 * BP, TALL = PAD + 10 * STEP + 16;', self.js)
+        self.assertIn('var WIDE = 10 * BP, Y0 = HEAD + 9 * RISE + 3, '
+                      'TALL = Y0 + 18 * (BP / 4) + BP / 4 + DEPTH + 2;', self.js)
 
     def test_and_the_stylesheet_keeps_its_shape(self):
         n, wide, tall = self.numbers()
@@ -700,14 +748,32 @@ class TheHillOfBlocksTests(TestCase):
         self.assertIn('width: calc(var(--c) * %g)' % (wide / n['BP']), rule)
         self.assertIn('height: calc(var(--c) * %g)' % (tall / n['BP']), rule)
 
+    def test_the_people_are_the_size_the_script_stands_them(self):
+        """`where` centres somebody on their spot using PW; the stylesheet sizes them with
+        --pw. If the two disagree, everybody stands a little to one side of their block."""
+        pw = re.search(r'var PW = ([\d.]+);', self.js).group(1)
+        rule = re.search(r'\.snakes-board \{[^}]*\}', self.css).group(0)
+        self.assertIn('--pw: calc(var(--c) * %s)' % pw.lstrip('0'), rule)
+
+    def test_whoever_reaches_a_hundred_still_fits_on_the_canvas(self):
+        """The top block stands highest of all; somebody standing on it must not have their
+        head cut off by the top of the canvas."""
+        n, _, _ = self.numbers()
+        pw = float(re.search(r'var PW = ([\d.]+);', self.js).group(1))
+        top_of_100 = n['Y0'] - 9 * n['RISE'] - 3          # its top, standing three proud
+        person = pw * n['BP'] * 100 / 64                   # the drawing is 64 by 100
+        self.assertGreaterEqual(top_of_100 - person, 0)
+
     def test_the_pixels_stay_pixels(self):
         rule = re.search(r'\.blocks \{[^}]*\}', self.css).group(0)
         self.assertIn('image-rendering: pixelated', rule)
         # Last, so that a browser which knows it uses it over the older spellings.
         self.assertGreater(rule.index('pixelated'), rule.index('crisp-edges'))
 
-    def test_every_block_is_drawn_back_row_first(self):
-        """So a block nearer you always covers the one behind it — which is what makes a
-        hill of blocks look like one rather than like a pile of stickers."""
-        self.assertIn('for (var row = 9; row >= 0; row -= 1) {', self.js)
+    def test_every_block_is_drawn_furthest_first(self):
+        """So a block nearer you always covers the one behind it — which is what makes an
+        island of blocks look like one rather than like a pile of stickers. In this view the
+        distance is `a + b`."""
+        self.assertIn('blocks.push({ depth: p.a + p.b, n: n });', self.js)
+        self.assertIn('blocks.sort(function (m, k) { return m.depth - k.depth; });', self.js)
 

@@ -65,41 +65,56 @@
   function mine(seat) { return seat === state.you; }
 
   /* ---------- the board, in blocks ----------
-     A hill of grass blocks, a hundred of them, each row of ten one step higher than the
-     row in front of it — so every block shows its grass top and the dirt face of its front,
-     the way a stack of real blocks does seen from just above. 100 is at the top of the hill.
+     An island of grass blocks floating in the sky, seen from above and to one side — true
+     isometric, every block a pillar with a grass top, dirt sides with the grass hanging
+     over them, and stone underneath where the sides go deep. Each row of ten stands a step
+     higher than the row in front of it, so the board climbs as it goes, and 100 is a gold
+     block at the top.
 
-     It is pixel art, and really pixel art: the whole hill is painted once into a canvas a
-     hundred and sixty pixels wide, then scaled up with the pixels kept hard. Sixteen of
-     those pixels make a square; ten of them make its top, six its front.
+     Pixel art, and really pixel art: the island is painted once into a canvas two hundred
+     and forty pixels square and scaled up with the pixels kept hard. A block's top is a
+     diamond twenty-four pixels across and twelve deep — the two-to-one line every
+     isometric pixel artist draws with — and its texture is laid along its own faces in
+     two-pixel texels, which is what makes a block look like a block rather than a tile.
 
-     Seen a little from the right as well as from above, so every block is a cube: a grass
-     top, a dirt front, and its right side in shade. And not every block is the same height
-     — some stand a pixel or two proud of their neighbours, the way blocks do — so a hop
-     along a row goes up and down a little as well as along.
+     Rows run along one side of the diamond and back the other way, the way the board is
+     read; `a` is how far along, `b` how far from the back. Some blocks stand a pixel or
+     three proud of their neighbours, so a hop along a row goes up and down a little.
 
-     Everything that moves is worked out in squares — `x` along the row, `y` down the
-     screen, both in sixteens — so the same arithmetic paints the hill, stands people on
-     it and walks them up and down it, whatever size the screen made it. */
-  var BP = 16, TOP = 10, FRONT = 6, STEP = TOP + FRONT, SIDE = 3, PAD = 4;
-  var WIDE = 10 * BP, TALL = PAD + 10 * STEP + 16;     // the hill, and the path below it
+     Everything that moves is worked out in squares — `x` across, `y` down the screen, both
+     in twenty-fourths — so the same arithmetic paints the island, stands people on it and
+     walks them up and down it, whatever size the screen made it. */
+  var BP = 24, RISE = 10, DEPTH = 14, HEAD = 35;
+  var WIDE = 10 * BP, Y0 = HEAD + 9 * RISE + 3, TALL = Y0 + 18 * (BP / 4) + BP / 4 + DEPTH + 2;
+  var HALF = BP / 2, QUARTER = BP / 4;
+  /* How wide somebody standing on a block is, in squares. snakes.css says the same. */
+  var PW = 0.66;
 
+  /* The middle of the top of the block at `a` along and `b` from the back, standing `z`
+     pixels up — in pixels. */
+  function grid(a, b, z) {
+    return { x: WIDE / 2 + (a - b) * HALF, y: Y0 + (a + b) * QUARTER - z };
+  }
   function place(n) {
     var row = Math.floor((n - 1) / 10), col = (n - 1) % 10;
     if (row % 2) { col = 9 - col; }                  // back and forth, the way it is read
-    return { row: row, col: col, x0: col * BP, y0: PAD + (9 - row) * STEP, lift: lift(n) };
+    var a = col, b = 9 - row, up = row * RISE + lift(n), at = grid(a, b, up);
+    return { row: row, col: col, a: a, b: b, x: at.x, y: at.y, z: up };
   }
-  /* How far a block stands proud: nought, one or two pixels, the same every time. */
+  /* How far a block stands proud: nought to three pixels, the same every time. */
   function lift(n) {
-    if (n === LAST) { return 2; }
-    return [0, 0, 1, 1, 2][Math.floor(grain(n, 7, 9) * 5)];
+    if (n === LAST) { return 3; }
+    return [0, 0, 1, 2, 3][Math.floor(grain(n, 7, 9) * 5)];
   }
 
   /* The middle of a block's top, where somebody standing on it stands. */
   function centre(n) {
     var p = place(n);
-    return { x: p.col + 0.5, y: (p.y0 - p.lift + TOP * 0.5) / BP };
+    return { x: p.x / BP, y: p.y / BP };
   }
+  /* Where somebody waits for their first roll: a path slab each, in front of the first row. */
+  var SLABS = 6;
+  function slab(seat) { return grid(1 + (seat % SLABS), 10, -2); }
 
   /* A snake is one curve, used twice: once to paint it and once to slide down it. Keeping
      the two the same function is what makes somebody go down the snake that is drawn,
@@ -135,7 +150,7 @@
   }
   function tone(c, k) { return [Math.min(255, c[0] * k), Math.min(255, c[1] * k), Math.min(255, c[2] * k)]; }
 
-  var GRASS = [[126, 200, 80], [112, 186, 70]];
+  var GRASS = [[128, 202, 82], [100, 172, 62]];
   var DIRT = [134, 90, 52], SHADOW_LINE = [70, 46, 28], INK = [43, 36, 51];
   var GOLD = [255, 207, 51], GOLD_FACE = [204, 146, 0];
 
@@ -163,52 +178,72 @@
   /* One cube. Its top is a parallelogram that leans right as it goes back; its front is a
      rectangle; its right side fills the wedge between them, in shade. Drawn from the back
      row forwards, so a block nearer you always covers the one behind it. */
+  /* The same speckle every time for the same texel of the same block. */
+  function texel(n, u, v, salt) { return grain(n * 7 + u, v * 13 + salt, salt); }
+
+  var STONE = [128, 128, 132], PATH_TOP = [204, 168, 104], PATH_SIDE = [150, 112, 70];
+
+  /* One side pixel: grass hanging over the top edge, then dirt, then stone once a side
+     goes deep — and lit from the left, so the left face is brighter than the right. */
+  function sideColour(kind, n, u, row, k, tall, light) {
+    var c = kind.face;
+    if (kind.grass && (row === 0 || (row === 1 && texel(n, u, 0, 3) < 0.55))) {
+      c = tone(kind.top, 0.86);
+    } else if (kind.stone && k >= 12) {
+      c = kind.stone;
+    }
+    var g = texel(n, u, row, 4);
+    if (g < 0.2) { c = tone(c, 1.14); } else if (g > 0.82) { c = tone(c, 0.84); }
+    if (k === tall - 1) { c = tone(c, 0.62); }       // the shadow where it meets the ground
+    return tone(c, light);
+  }
+
+  /* One block. Its top is a diamond; under the diamond's two lower edges hang its two
+     near sides, `tall` pixels deep. Texels are two pixels along each face, so the top's
+     are diamonds themselves and the sides' run along the slant of the edge above them. */
+  function pillar(cx, cy, tall, kind, n) {
+    var top = kind.top;
+    for (var i = 0; i < HALF; i += 1) {
+      var d = i < QUARTER ? QUARTER - 1 - i : i - QUARTER, hw = HALF - 2 * d;
+      for (var x = cx - hw; x < cx + hw; x += 1) {
+        var dx = x - cx + 0.5, dy = i + 0.5;
+        var u = Math.min(5, Math.max(0, Math.floor((dy / QUARTER + dx / HALF) * 3)));
+        var v = Math.min(5, Math.max(0, Math.floor((dy / QUARTER - dx / HALF) * 3)));
+        var g = texel(n, u, v, 1), c = top;
+        if (g < 0.22) { c = tone(top, 1.12); } else if (g > 0.8) { c = tone(top, 0.87); }
+        /* The far edges catch the light, the near ones are the seam with the next block. */
+        if (x === cx - hw || x === cx + hw - 1 || i === 0 || i === HALF - 1) {
+          c = tone(c, i < QUARTER ? 1.22 : 0.64);
+        }
+        put(x, cy - QUARTER + i, c);
+      }
+    }
+    for (var j = 0; j < HALF; j += 1) {
+      var left = cy + Math.floor(j / 2) + 1, right = cy + Math.floor((HALF - 1 - j) / 2) + 1;
+      for (var k = 0; k < tall; k += 1) {
+        var row = Math.floor(k / 2);
+        put(cx - HALF + j, left + k,
+            sideColour(kind, n, Math.floor(j / 2), row, k, tall, j === 0 ? 0.8 : 0.92));
+        put(cx + j, right + k,
+            sideColour(kind, n, 6 + Math.floor(j / 2), row, k, tall, j === HALF - 1 ? 0.58 : 0.68));
+      }
+    }
+  }
+
   function block(n) {
-    var p = place(n), x0 = p.x0, gold = n === LAST;
-    var y0 = p.y0 - p.lift, wide = BP - SIDE;
-    var top = gold ? GOLD : GRASS[(p.row + p.col) % 2];
-    var face = gold ? GOLD_FACE : DIRT, side = tone(face, 0.62);
-    for (var i = 0; i < TOP; i += 1) {                // the grass on top
-      var lean = Math.round(SIDE * (TOP - 1 - i) / (TOP - 1));
-      for (var x = 0; x < wide; x += 1) {
-        var g = grain(x0 + x, y0 + i, 1), c = top;
-        if (g < 0.16) { c = tone(top, 1.14); } else if (g > 0.9) { c = tone(top, 0.84); }
-        if (i === 0) { c = tone(top, 1.22); }         // the back edge catches the light
-        if (x === 0) { c = tone(top, 0.9); }
-        put(x0 + lean + x, y0 + i, c);
-      }
-      for (x = wide + lean; x < BP; x += 1) {         // the side, under the top's right edge
-        put(x0 + x, y0 + i, tone(side, x === wide + lean ? 1.25 : 1));
-      }
-    }
-    var tall = FRONT + p.lift;
-    for (var j = 0; j < tall; j += 1) {               // the front, and the side beside it
-      for (x = 0; x < wide; x += 1) {
-        var d = grain(x0 + x, y0 + TOP + j, 2), f = face;
-        if (d < 0.2) { f = tone(face, 1.16); } else if (d > 0.86) { f = tone(face, 0.8); }
-        /* The grass hangs over the edge a pixel or three, the way it does. */
-        var drip = 1 + Math.floor(grain(x0 + x, p.y0, 3) * 2.4);
-        if (!gold && j < drip) { f = tone(GRASS[1], j ? 0.8 : 0.92); }
-        if (j === tall - 1) { f = SHADOW_LINE; }
-        if (x === 0) { f = tone(f, 0.84); }
-        put(x0 + x, y0 + TOP + j, f);
-      }
-      var fromBottom = tall - 1 - j;
-      for (var m = 0; m < SIDE; m += 1) {
-        if (m > fromBottom) { break; }                // the side's lower edge rises away
-        var s = grain(x0 + wide + m, y0 + TOP + j, 4) < 0.18 ? tone(side, 1.15) : side;
-        if (!gold && j < 2) { s = tone(GRASS[1], 0.62); }
-        put(x0 + wide + m, y0 + TOP + j, s);
-      }
-    }
-    if (gold) {                                       // the top of the hill, in gold
-      write("100", x0 + 2, y0 + 3, [107, 63, 0], [255, 236, 150]);
-      [[12, 1], [11, 2], [13, 2], [12, 3]].forEach(function (s) {
-        put(x0 + s[0], y0 + s[1], [255, 250, 220]);    // a glint
+    var p = place(n), gold = n === LAST;
+    var kind = gold ? { top: GOLD, face: GOLD_FACE, stone: null, grass: false }
+                    : { top: GRASS[(p.row + p.col) % 2], face: DIRT, stone: STONE, grass: true };
+    pillar(p.x, p.y, p.z + DEPTH, kind, n);
+    var label = String(n), w = label.length * 4 - 1, x = p.x - Math.floor(w / 2);
+    if (gold) {                                       // the top of the island, in gold
+      write(label, x, p.y - 3, [107, 63, 0], [255, 236, 150]);
+      [[-8, -1], [-7, -2], [-6, -1], [-7, 0]].forEach(function (s) {
+        put(p.x + s[0], p.y + s[1], [255, 250, 220]);   // a glint
       });
       return;
     }
-    write(String(n), x0 + 3, y0 + 3, [255, 255, 255], tone(top, 0.58));
+    write(label, x, p.y - 3, [255, 255, 255], tone(kind.top, 0.5));
   }
 
   function disc(cx, cy, r, colour) {
@@ -229,11 +264,11 @@
   var WOOD = [214, 150, 80], WOOD_DARK = [150, 94, 42];
   function ladder(from, to) {
     var p = centre(from), q = centre(to);
-    var ax = p.x * BP, ay = p.y * BP + 2, bx = q.x * BP, by = q.y * BP + 1;
+    var ax = p.x * BP, ay = p.y * BP + 1, bx = q.x * BP, by = q.y * BP;
     var dx = bx - ax, dy = by - ay, len = Math.sqrt(dx * dx + dy * dy);
-    var nx = -dy / len * 3.4, ny = dx / len * 3.4;
-    var rungs = Math.max(2, Math.round(len / 6.5));
-    [[1.05, INK], [0.45, WOOD]].forEach(function (pass) {
+    var nx = -dy / len * 4, ny = dx / len * 4;
+    var rungs = Math.max(2, Math.round(len / 7));
+    [[1.3, INK], [0.65, WOOD]].forEach(function (pass) {
       for (var i = 1; i < rungs; i += 1) {
         var t = i / rungs, cx = ax + dx * t, cy = ay + dy * t;
         line(cx - nx, cy - ny, cx + nx, cy + ny, pass[0] - 0.25, pass[1]);
@@ -262,7 +297,7 @@
     var n = Math.max(30, Math.round(len * 2.2)), body = [];
     for (var i = 0; i <= n; i += 1) {
       var t = i / n, p = along(pts, t);
-      body.push({ x: p.x * BP, y: p.y * BP, r: 2.9 * (1 - 0.7 * Math.pow(t, 1.2)) + 0.5, t: t });
+      body.push({ x: p.x * BP, y: p.y * BP, r: 3.4 * (1 - 0.7 * Math.pow(t, 1.2)) + 0.6, t: t });
     }
     body.forEach(function (s) { disc(s.x, s.y, s.r + 1, INK); });
     body.forEach(function (s, i) {
@@ -270,12 +305,12 @@
     });
     body.forEach(function (s) { if (s.r > 1.6) { put(s.x - 1, s.y - 1, tone(hue[0], 1.3)); } });
     var h = body[0], h2 = body[3], ang = Math.atan2(h.y - h2.y, h.x - h2.x);
-    disc(h.x, h.y, 4.2, INK);
-    disc(h.x, h.y, 3.3, hue[0]);
+    disc(h.x, h.y, 4.9, INK);
+    disc(h.x, h.y, 3.9, hue[0]);
     var ex = -Math.sin(ang), ey = Math.cos(ang), fx = Math.cos(ang), fy = Math.sin(ang);
     [-1, 1].forEach(function (s) {
-      put(h.x + ex * 1.6 * s + fx, h.y + ey * 1.6 * s + fy, [255, 255, 255]);
-      put(h.x + ex * 1.6 * s + fx * 1.8, h.y + ey * 1.6 * s + fy * 1.8, INK);
+      put(h.x + ex * 1.9 * s + fx, h.y + ey * 1.9 * s + fy, [255, 255, 255]);
+      put(h.x + ex * 1.9 * s + fx * 1.9, h.y + ey * 1.9 * s + fy * 1.9, INK);
     });
     tongues.push({ x: (h.x + fx * 4) / BP, y: (h.y + fy * 4) / BP, a: ang, k: k });
   }
@@ -290,25 +325,36 @@
     canvas.height = TALL;
     var image = ctx.createImageData(WIDE, TALL);
     px = image.data;
-    /* Behind and between the blocks: deep shade, which is what the gaps between real
-       blocks look like. */
+    /* The sky, paler towards the bottom, with a few square clouds in the corners the
+       island leaves empty. */
     for (var y = 0; y < TALL; y += 1) {
-      for (var x = 0; x < WIDE; x += 1) { put(x, y, y < PAD ? [120, 196, 238] : [46, 34, 30]); }
+      var sky = [Math.round(112 + 70 * y / TALL), Math.round(188 + 40 * y / TALL), 244];
+      for (var x = 0; x < WIDE; x += 1) { put(x, y, sky); }
     }
-    for (var row = 9; row >= 0; row -= 1) {           // back row first
-      for (var k = 1; k <= 10; k += 1) { block(row * 10 + k); }
-    }
-    /* The path along the bottom, where everybody waits for their first roll. */
-    var path = PAD + 10 * STEP;
-    for (y = path; y < TALL; y += 1) {
-      for (x = 0; x < WIDE; x += 1) {
-        var g = grain(x, y, 5), c = [176, 128, 80];
-        if (g < 0.12) { c = [196, 150, 100]; } else if (g > 0.93) { c = [140, 98, 58]; }
-        if (y === path) { c = [70, 46, 28]; }
-        put(x, y, c);
+    [[14, 30, 30, 7], [24, 24, 14, 6], [170, 22, 34, 7], [184, 16, 14, 6], [196, 62, 26, 6],
+     [8, 78, 22, 5]].forEach(function (c) {
+      for (y = 0; y < c[3]; y += 1) {
+        for (x = 0; x < c[2]; x += 1) {
+          put(c[0] + x, c[1] + y, y === c[3] - 1 ? [214, 230, 242] : [255, 255, 255]);
+        }
       }
+    });
+    /* Every block and every slab, furthest first, so a nearer one always covers what is
+       behind it. In this view that is the order of `a + b`. */
+    var blocks = [];
+    for (var n = 1; n <= LAST; n += 1) {
+      var p = place(n);
+      blocks.push({ depth: p.a + p.b, n: n });
     }
-    write("START", WIDE - 22, path + 6, [255, 243, 214], [92, 60, 34]);
+    for (var s = 0; s < SLABS; s += 1) { blocks.push({ depth: 1 + s + 10, slab: s }); }
+    blocks.sort(function (m, k) { return m.depth - k.depth; });
+    blocks.forEach(function (b) {
+      if (b.slab === undefined) { block(b.n); return; }
+      var at = slab(b.slab);                        // the path everybody starts on
+      pillar(at.x, at.y, DEPTH - 8,
+             { top: PATH_TOP, face: PATH_SIDE, stone: null, grass: false }, 500 + b.slab);
+    });
+    write("START", 2, slab(0).y + 19, [255, 255, 255], INK);
     /* Ladders first, so a snake that crosses one lies over it. */
     Object.keys(board.ladders).forEach(function (from) {
       ladder(Number(from), board.ladders[from]);
@@ -380,19 +426,23 @@
     Object.keys(groups).forEach(function (key) {
       var sq = Number(key), group = groups[key], k = group.length;
       group.forEach(function (seat, i) {
-        if (sq <= 0) { out[seat] = { x: 0.6 + seat * 0.86, y: (PAD + 10 * STEP + 11) / BP, s: 1 }; return; }
-        var c = centre(sq), spread = k > 2 ? 0.28 : 0.4;
-        out[seat] = { x: c.x + (i - (k - 1) / 2) * spread, y: c.y + 0.14, s: k > 2 ? 0.8 : 1 };
+        if (sq <= 0) {
+          var at = slab(seat);
+          out[seat] = { x: at.x / BP, y: at.y / BP + 0.05, s: 1 };
+          return;
+        }
+        var c = centre(sq), spread = k > 2 ? 0.2 : 0.28;
+        out[seat] = { x: c.x + (i - (k - 1) / 2) * spread, y: c.y + 0.05, s: k > 2 ? 0.8 : 1 };
       });
     });
     return out;
   }
-  function onSquare(sq) { return { x: centre(sq).x, y: centre(sq).y + 0.14, s: 1 }; }
+  function onSquare(sq) { return { x: centre(sq).x, y: centre(sq).y + 0.05, s: 1 }; }
 
   /* A spot, in pixels, as the one transform that puts somebody there. Always the same
      two functions in the same order, so any two of them blend into each other cleanly. */
   function where(p) {
-    var w = cell * 0.96, h = w * People.RATIO;
+    var w = cell * PW, h = w * People.RATIO;
     return "translate(" + (p.x * cell - w / 2).toFixed(1) + "px,"
       + (p.y * cell - h * People.FOOT).toFixed(1) + "px) scale(" + (p.s || 1) + ")";
   }
@@ -452,7 +502,7 @@
         el("board").appendChild(heart);
       }
       heart.style.left = (c.x * cell - 4.5).toFixed(1) + "px";
-      heart.style.top = ((c.y - 1.05) * cell).toFixed(1) + "px";
+      heart.style.top = ((c.y - PW * 1.15) * cell).toFixed(1) + "px";
     });
   }
 
@@ -460,9 +510,10 @@
   var HOP = 175;
 
   function squaresWalked(last) {
-    var out = [], top = last.bounced ? LAST : last.landed;
-    for (var n = last.from + 1; n <= top; n += 1) { out.push(n); }
-    if (last.bounced) { for (n = LAST - 1; n >= last.landed; n -= 1) { out.push(n); } }
+    /* Forwards only. Nobody walks back down the board off 100 any more: a roll past it
+       either reaches it or, with an exact finish, is not used at all. */
+    var out = [];
+    for (var n = last.from + 1; n <= last.landed; n += 1) { out.push(n); }
     return out;
   }
 
@@ -475,7 +526,7 @@
     stops.push({ p: prev, t: 0, ease: "ease-out" });
     squaresWalked(last).forEach(function (sq) {
       var p = onSquare(sq);
-      stops.push({ p: { x: (prev.x + p.x) / 2, y: (prev.y + p.y) / 2 - 0.5, s: 1 },
+      stops.push({ p: { x: (prev.x + p.x) / 2, y: (prev.y + p.y) / 2 - 0.36, s: 1 },
                    t: t + HOP / 2, ease: "ease-in" });
       t += HOP;
       stops.push({ p: p, t: t, ease: "ease-out" });
@@ -496,7 +547,7 @@
         for (var i = 1; i <= 14; i += 1) {
           var at = curve ? along(curve, i / 14) : { x: a.x + (b.x - a.x) * i / 14,
                                                     y: a.y + (b.y - a.y) * i / 14 };
-          stops.push({ p: { x: at.x, y: at.y + 0.14, s: 1 },
+          stops.push({ p: { x: at.x, y: at.y + 0.05, s: 1 },
                        t: base + span * Math.pow(i / 14, 0.72), ease: "linear" });
         }
         t = base + span;
@@ -573,6 +624,8 @@
       if (show === s) { show = null; }
       shownAt[seat] = last.to;
       layout(true);
+      /* Up a ladder is a cheer; a snake is a fright. */
+      if (last.via) { People.react(pieces[seat], last.via === "ladder" ? "cheer" : "shock"); }
       if (state.game) { chips(state.game); say(state.game); }
       if (holding) { overSoon(); }
     }
@@ -617,11 +670,13 @@
     if (last.waiting) {
       text += " — still waiting for a six.";
     } else {
-      if (last.bounced) { text += ", bounced back off 100 to " + last.landed; }
-      if (last.via === "ladder") { text += " — up a ladder to " + last.to + "!"; }
+      if (last.short) {
+        text += " — too big. Needs " + (LAST - last.from) + " to reach 100, so stays on "
+          + last.from + ".";
+      }
+      else if (last.via === "ladder") { text += " — up a ladder to " + last.to + "!"; }
       else if (last.via === "snake") { text += " — down a snake to " + last.to + "."; }
-      else if (!last.bounced) { text += " and moved to " + last.to + "."; }
-      else { text += "."; }
+      else { text += " and moved to " + last.to + "."; }
       if (last.again) { text += you ? " A six — roll again." : " A six — they roll again."; }
     }
     if (last.again && you) { turn = ""; }
@@ -717,6 +772,7 @@
   function rulesLine() {
     var on = [], o = state.options || {};
     if (o.six_again) { on.push("a six rolls again"); }
+    if (o.kind_dice) { on.push("kind dice"); }
     if (o.exact_finish) { on.push("land exactly on 100"); }
     if (o.six_to_start) { on.push("a six to start"); }
     return on.length ? on.join(" · ") : "Straight rolls, no extras.";
@@ -804,6 +860,18 @@
     }
     button(game);
     clock(game);
+    nudge(game.phase === "playing" && !!game.can_roll);
+  }
+
+  /* Your turn, when you are not looking: a short buzz where the phone can, and the tab's
+     title where it cannot. Only on the change, never on every poll. */
+  var wasMine = null, plainTitle = document.title;
+  function nudge(mine) {
+    if (mine && wasMine === false) {
+      try { if (navigator.vibrate) { navigator.vibrate(70); } } catch (e) { /* not allowed */ }
+    }
+    document.title = mine ? "● Your turn — " + plainTitle : plainTitle;
+    wasMine = mine;
   }
 
   var seenMoves = state.game ? state.game.moves : 0;

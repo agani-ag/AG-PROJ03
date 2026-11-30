@@ -49,9 +49,13 @@ and leaves the page alone.
           <span class="grow"><b style="font-size:14px">A six rolls again</b>
             <span class="tiny">Three sixes in a row and the turn passes anyway</span></span>
           <span class="sw"><i></i></span></label>
+        <label class="tg"><input type="checkbox" name="kind_dice" {% if options.kind_dice %}checked{% endif %}>
+          <span class="grow"><b style="font-size:14px">Kind dice</b>
+            <span class="tiny">Your dice try to dodge the snakes</span></span>
+          <span class="sw"><i></i></span></label>
         <label class="tg"><input type="checkbox" name="exact_finish" {% if options.exact_finish %}checked{% endif %}>
           <span class="grow"><b style="font-size:14px">Land exactly on 100</b>
-            <span class="tiny">Roll past it and you bounce back the difference</span></span>
+            <span class="tiny">Off: roll past it and you still win. On: too big and you stay put</span></span>
           <span class="sw"><i></i></span></label>
         <label class="tg"><input type="checkbox" name="six_to_start" {% if options.six_to_start %}checked{% endif %}>
           <span class="grow"><b style="font-size:14px">A six to start</b>
@@ -92,7 +96,7 @@ and leaves the page alone.
     {% endcomment %}
     <div class="boardbox" id="boardbox">
       <div class="board snakes-board" id="board" aria-hidden="true">
-        <canvas class="blocks" id="blocks" width="160" height="180"></canvas>
+        <canvas class="blocks" id="blocks" width="240" height="258"></canvas>
         <div class="lines" id="lines"></div>
       </div>
     </div>

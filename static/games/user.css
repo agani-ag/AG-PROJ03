@@ -243,15 +243,207 @@ body.fit .felt { height: 100%; justify-content: space-between; }
    half-way. */
 @keyframes blink  { 0%, 95% { transform: none; } 96%, 100% { transform: scaleY(.12); } }
 
-.body { animation: weight var(--beat, 3s) ease-in-out var(--off, 0s) infinite; }
-.who .eyes { animation: blink calc(var(--beat, 3s) * 1.6) step-end var(--off, 0s) infinite; }
-.who .armL { animation: swing calc(var(--beat, 3s) * 1.15)
+/* `--pace` is the person's nature (people.js): a sleepy one idles slowly, a fidgety one
+   quickly, so even standing still two of them do not stand still the same way. */
+.body { animation: weight calc(var(--beat, 3s) * var(--pace, 1)) ease-in-out var(--off, 0s) infinite; }
+.who .eyes { animation: blink calc(var(--beat, 3s) * 1.6 * var(--pace, 1)) step-end var(--off, 0s) infinite; }
+.who .armL { animation: swing calc(var(--beat, 3s) * 1.15 * var(--pace, 1))
              ease-in-out var(--off, 0s) infinite; }
 .who[data-idle="2"] .armL, .who[data-idle="3"] .armL { animation-name: stir; }
-.who[data-idle="1"] .head { animation: glance calc(var(--beat, 3s) * 1.45)
+.who[data-idle="1"] .head { animation: glance calc(var(--beat, 3s) * 1.45 * var(--pace, 1))
                             ease-in-out var(--off, 0s) infinite; }
-.who[data-idle="3"] .head { animation: nod calc(var(--beat, 3s) * 1.3)
+.who[data-idle="3"] .head { animation: nod calc(var(--beat, 3s) * 1.3 * var(--pace, 1))
                             ease-in-out var(--off, 0s) infinite; }
+/* A face in a name plate blinks too. */
+.tile svg[data-nature] .eyes { animation: blink calc(4.2s * var(--pace, 1)) step-end infinite; }
+/* ---------- who they are: habits ----------
+   people.js gives everybody a nature and, now and then, one of that nature's habits: a
+   class on the figure for as long as the habit lasts. Each one below is a few transforms on
+   the parts the drawing already names. `[data-acting]` is there for weight, so a habit wins
+   over the idle it interrupts — and loses, as it should, to anything that means something
+   in the game (a hand up to be played, the turn arrow), which people.js never interrupts
+   anyway. The durations here are the ones in people.js (HABIT_MS). */
+svg[data-nature] .armL, svg[data-nature] .armR, svg[data-nature] .head,
+svg[data-nature] .body { transform-box: view-box; }
+svg[data-nature] .armL { transform-origin: 18.5px 49px; }
+svg[data-nature] .armR { transform-origin: 45.5px 49px; }
+svg[data-nature] .head { transform-origin: 32px 44px; }
+svg[data-nature] .body { transform-origin: 32px 93px; }
+svg[data-nature] .eyes, svg[data-nature] .gape { transform-box: fill-box; transform-origin: 50% 50%; }
+
+@keyframes h-wave { 0%, 100% { transform: none; } 15%, 45%, 75% { transform: rotate(-152deg); }
+                    30%, 60% { transform: rotate(-120deg); } 88% { transform: rotate(-140deg); } }
+@keyframes h-smallwave { 0%, 100% { transform: none; } 25%, 65% { transform: rotate(-104deg); }
+                         45% { transform: rotate(-84deg); } }
+@keyframes h-tilt { 0%, 100% { transform: none; } 25%, 75% { transform: rotate(5deg); } }
+@keyframes h-hop { 0%, 100% { transform: none; } 12% { transform: translateY(1.5px) scaleY(.93); }
+                   35% { transform: translateY(-11px); } 55% { transform: scaleY(.95); }
+                   72% { transform: translateY(-4px); } 88% { transform: none; } }
+@keyframes h-dance { 0%, 50%, 100% { transform: none; }
+                     12.5%, 62.5% { transform: rotate(-6deg) translateY(-2px); }
+                     37.5%, 87.5% { transform: rotate(6deg) translateY(-2px); } 75% { transform: none; } }
+@keyframes h-danceL { 0%, 100% { transform: none; } 25%, 75% { transform: rotate(45deg); }
+                      50% { transform: rotate(-12deg); } }
+@keyframes h-danceR { 0%, 100% { transform: none; } 25%, 75% { transform: rotate(12deg); }
+                      50% { transform: rotate(-45deg); } }
+@keyframes h-sway { 0%, 100% { transform: none; } 25% { transform: rotate(-7deg); }
+                    75% { transform: rotate(7deg); } }
+@keyframes h-shut { 0%, 100% { transform: none; } 10%, 90% { transform: scaleY(.14); } }
+@keyframes h-open { 0%, 100% { opacity: 0; transform: scale(.6); } 12%, 88% { opacity: 1; transform: none; } }
+@keyframes h-hide { 0%, 100% { opacity: 1; } 12%, 88% { opacity: 0; } }
+@keyframes h-yawnhead { 0%, 100% { transform: none; } 25%, 70% { transform: rotate(-9deg) translateY(-1px); } }
+@keyframes h-cover { 0%, 100% { transform: none; } 25%, 70% { transform: rotate(-138deg); } }
+@keyframes h-gaping { 0%, 100% { opacity: 0; transform: scale(.5); }
+                      20%, 75% { opacity: 1; transform: scale(1.35, 1.6); } }
+@keyframes h-doze { 0% { transform: none; } 30%, 80% { transform: rotate(13deg) translateY(2.5px); }
+                    86% { transform: rotate(-5deg) translateY(-1.5px); } 100% { transform: none; } }
+@keyframes h-dozeeyes { 0%, 100% { transform: none; } 20%, 82% { transform: scaleY(.12); }
+                        86%, 94% { transform: scale(1.3); } }
+@keyframes h-slump { 0%, 100% { transform: none; } 30%, 80% { transform: translateY(1px) rotate(1.5deg); } }
+@keyframes h-upL { 0%, 100% { transform: none; } 30%, 70% { transform: rotate(160deg); } }
+@keyframes h-upR { 0%, 100% { transform: none; } 30%, 70% { transform: rotate(-160deg); } }
+@keyframes h-tiptoe { 0%, 100% { transform: none; } 30%, 70% { transform: translateY(-2.5px) scaleY(1.03); } }
+@keyframes h-tap { 0%, 10%, 30%, 50%, 70%, 90%, 100% { transform: none; }
+                   20%, 40%, 60%, 80% { transform: translateY(1.4px) rotate(-.7deg); } }
+@keyframes h-hipL { 0%, 100% { transform: none; } 15%, 85% { transform: rotate(36deg); } }
+@keyframes h-hipR { 0%, 100% { transform: none; } 15%, 85% { transform: rotate(-36deg); } }
+@keyframes h-huff { 0%, 100% { transform: none; } 20%, 80% { transform: rotate(-4deg); } }
+@keyframes h-look { 0%, 100% { transform: none; } 15%, 40% { transform: rotate(-9deg) translateX(-1.5px); }
+                    55%, 85% { transform: rotate(9deg) translateX(1.5px); } }
+@keyframes h-lookeyes { 0%, 100% { transform: none; } 15%, 40% { transform: translateX(-1.5px); }
+                        55%, 85% { transform: translateX(1.5px); } }
+@keyframes h-scratch { 0%, 100% { transform: none; } 20% { transform: rotate(150deg); }
+                       30%, 50%, 70% { transform: rotate(161deg); } 40%, 60%, 80% { transform: rotate(151deg); } }
+@keyframes h-tiltaway { 0%, 100% { transform: none; } 20%, 80% { transform: rotate(-7deg); } }
+@keyframes h-shift { 0%, 100% { transform: none; } 30% { transform: translateX(-1.6px) rotate(-2deg); }
+                     70% { transform: translateX(1.6px) rotate(2deg); } }
+@keyframes h-peek { 0%, 100% { transform: none; } 15%, 60% { transform: rotate(10deg) translateX(1.6px); } }
+@keyframes h-peekeyes { 0%, 100% { transform: none; } 15%, 60% { transform: translateX(1.5px); } }
+@keyframes h-down { 0%, 100% { transform: none; } 20%, 80% { transform: rotate(7deg) translateY(1.8px); } }
+@keyframes h-downeyes { 0%, 100% { transform: none; } 20%, 80% { transform: translateY(1.1px); } }
+@keyframes h-chin { 0%, 100% { transform: none; } 20%, 80% { transform: rotate(-5deg) translateY(-1px); } }
+@keyframes h-half { 0%, 100% { transform: none; } 20%, 80% { transform: scaleY(.5); } }
+@keyframes h-flex { 0%, 100% { transform: none; } 20%, 80% { transform: rotate(-110deg); }
+                    40%, 60% { transform: rotate(-126deg); } }
+@keyframes h-puff { 0%, 100% { transform: none; } 20%, 80% { transform: scale(1.045) translateY(-1px); } }
+@keyframes h-wonder { 0%, 100% { transform: none; } 20%, 80% { transform: rotate(12deg); } }
+@keyframes h-upeyes { 0%, 100% { transform: none; } 20%, 80% { transform: translateY(-1.3px); } }
+@keyframes h-lean { 0%, 100% { transform: none; } 25%, 75% { transform: rotate(5deg); } }
+@keyframes h-chatter { 0%, 100% { transform: none; }
+                       10%, 30%, 50%, 70% { transform: rotate(-3deg) translateY(.6px); }
+                       20%, 40%, 60%, 80% { transform: rotate(2deg); } }
+@keyframes h-gesture { 0%, 100% { transform: none; } 20% { transform: rotate(-28deg); }
+                       40% { transform: rotate(-8deg); } 60% { transform: rotate(-24deg); }
+                       80% { transform: rotate(-4deg); } }
+@keyframes h-yap { 0%, 20%, 40%, 60%, 80%, 100% { opacity: 0; } 10%, 30%, 50%, 70% { opacity: 1; } }
+@keyframes h-unyap { 0%, 20%, 40%, 60%, 80%, 100% { opacity: 1; } 10%, 30%, 50%, 70% { opacity: 0; } }
+@keyframes h-shake { 0%, 100% { transform: none; } 10%, 30%, 50%, 70% { transform: rotate(-2.2deg); }
+                     20%, 40%, 60%, 80% { transform: rotate(2.2deg); } }
+@keyframes h-back { 0%, 100% { transform: none; } 15%, 85% { transform: rotate(-7deg) translateY(-.8px); } }
+@keyframes h-squint { 0%, 100% { transform: none; } 12%, 88% { transform: scaleY(.3); } }
+@keyframes h-breathe { 0%, 100% { transform: none; } 50% { transform: scale(1.035) translateY(-1px); } }
+@keyframes h-watch { 0%, 100% { transform: none; } 20%, 80% { transform: rotate(-98deg); } }
+@keyframes h-nod { 0%, 100% { transform: none; } 20%, 60% { transform: rotate(6deg) translateY(1.2px); }
+                   40%, 80% { transform: rotate(-1deg); } }
+@keyframes h-jolt { 0%, 100% { transform: none; } 15% { transform: translateY(-7px) scale(1.05); }
+                    35% { transform: none; } }
+@keyframes h-wide { 0%, 100% { transform: none; } 10%, 80% { transform: scale(1.35); } }
+@keyframes h-flailL { 0%, 100% { transform: none; } 12%, 70% { transform: rotate(70deg); } }
+@keyframes h-flailR { 0%, 100% { transform: none; } 12%, 70% { transform: rotate(-70deg); } }
+
+svg[data-acting].act-wave .armR { animation: h-wave 1.7s ease-in-out; }
+svg[data-acting].act-smallwave .armR { animation: h-smallwave 1.3s ease-in-out; }
+svg[data-acting].act-smallwave .head { animation: h-tilt 1.3s ease-in-out; }
+svg[data-acting].act-hop .body { animation: h-hop .9s ease-out; }
+svg[data-acting].act-dance .body { animation: h-dance 2.2s ease-in-out; }
+svg[data-acting].act-dance .armL { animation: h-danceL 1.1s ease-in-out 2; }
+svg[data-acting].act-dance .armR { animation: h-danceR 1.1s ease-in-out 2; }
+svg[data-acting].act-sing .head { animation: h-sway 2.4s ease-in-out; }
+svg[data-acting].act-sing .eyes { animation: h-shut 2.4s ease-in-out; }
+svg[data-acting].act-sing .gape { animation: h-open 2.4s ease-in-out; }
+svg[data-acting].act-sing .mouth { animation: h-hide 2.4s step-end; }
+svg[data-acting].act-yawn .head { animation: h-yawnhead 2.3s ease-in-out; }
+svg[data-acting].act-yawn .armL { animation: h-cover 2.3s ease-in-out; }
+svg[data-acting].act-yawn .gape { animation: h-gaping 2.3s ease-in-out; }
+svg[data-acting].act-yawn .mouth { animation: h-hide 2.3s step-end; }
+svg[data-acting].act-yawn .eyes { animation: h-shut 2.3s ease-in-out; }
+svg[data-acting].act-doze .head { animation: h-doze 3.4s ease-in-out; }
+svg[data-acting].act-doze .eyes { animation: h-dozeeyes 3.4s ease-in-out; }
+svg[data-acting].act-doze .body { animation: h-slump 3.4s ease-in-out; }
+svg[data-acting].act-stretch .armL { animation: h-upL 1.9s ease-in-out; }
+svg[data-acting].act-stretch .armR { animation: h-upR 1.9s ease-in-out; }
+svg[data-acting].act-stretch .body { animation: h-tiptoe 1.9s ease-in-out; }
+svg[data-acting].act-stretch .eyes { animation: h-shut 1.9s ease-in-out; }
+svg[data-acting].act-tap .body { animation: h-tap 1.7s linear; }
+svg[data-acting].act-tap .armL { animation: h-hipL 1.7s ease-in-out; }
+svg[data-acting].act-tap .head { animation: h-huff 1.7s ease-in-out; }
+svg[data-acting].act-look .head { animation: h-look 2.5s ease-in-out; }
+svg[data-acting].act-look .eyes { animation: h-lookeyes 2.5s ease-in-out; }
+svg[data-acting].act-scratch .armR { animation: h-scratch 1.9s ease-in-out; }
+svg[data-acting].act-scratch .head { animation: h-tiltaway 1.9s ease-in-out; }
+svg[data-acting].act-shift .body { animation: h-shift 1.5s ease-in-out; }
+svg[data-acting].act-peek .head { animation: h-peek 1.9s ease-in-out; }
+svg[data-acting].act-peek .eyes { animation: h-peekeyes 1.9s ease-in-out; }
+svg[data-acting].act-down .head { animation: h-down 2.3s ease-in-out; }
+svg[data-acting].act-down .eyes { animation: h-downeyes 2.3s ease-in-out; }
+svg[data-acting].act-hips .armL { animation: h-hipL 2.3s ease-in-out; }
+svg[data-acting].act-hips .armR { animation: h-hipR 2.3s ease-in-out; }
+svg[data-acting].act-hips .head { animation: h-chin 2.3s ease-in-out; }
+svg[data-acting].act-chin .head { animation: h-chin 2s ease-in-out; }
+svg[data-acting].act-chin .eyes { animation: h-half 2s ease-in-out; }
+svg[data-acting].act-flex .armR { animation: h-flex 1.6s ease-in-out; }
+svg[data-acting].act-flex .body { animation: h-puff 1.6s ease-in-out; }
+svg[data-acting].act-wonder .head { animation: h-wonder 2.3s ease-in-out; }
+svg[data-acting].act-wonder .eyes { animation: h-upeyes 2.3s ease-in-out; }
+svg[data-acting].act-lean .body { animation: h-lean 1.9s ease-in-out; }
+svg[data-acting].act-lean .head { animation: h-tilt 1.9s ease-in-out; }
+svg[data-acting].act-talk .head { animation: h-chatter 2.4s ease-in-out; }
+svg[data-acting].act-talk .armL { animation: h-gesture 2.4s ease-in-out; }
+svg[data-acting].act-talk .gape { animation: h-yap 2.4s step-end; }
+svg[data-acting].act-talk .mouth { animation: h-unyap 2.4s step-end; }
+svg[data-acting].act-laugh .body { animation: h-shake 1.7s linear; }
+svg[data-acting].act-laugh .head { animation: h-back 1.7s ease-in-out; }
+svg[data-acting].act-laugh .eyes { animation: h-squint 1.7s ease-in-out; }
+svg[data-acting].act-laugh .gape { animation: h-open 1.7s ease-in-out; }
+svg[data-acting].act-laugh .mouth { animation: h-hide 1.7s step-end; }
+svg[data-acting].act-breathe .body { animation: h-breathe 3s ease-in-out; }
+svg[data-acting].act-breathe .eyes { animation: h-shut 3s ease-in-out; }
+svg[data-acting].act-watch .armL { animation: h-watch 2.1s ease-in-out; }
+svg[data-acting].act-watch .head { animation: h-down 2.1s ease-in-out; }
+svg[data-acting].act-watch .eyes { animation: h-downeyes 2.1s ease-in-out; }
+svg[data-acting].act-nod .head { animation: h-nod 1.4s ease-in-out; }
+/* What the game makes them do. */
+svg[data-acting].act-cheer .armL { animation: h-upL 1.5s ease-out; }
+svg[data-acting].act-cheer .armR { animation: h-upR 1.5s ease-out; }
+svg[data-acting].act-cheer .body { animation: h-hop .75s ease-out 2; }
+svg[data-acting].act-shock .body { animation: h-jolt 1.2s ease-out; }
+svg[data-acting].act-shock .eyes { animation: h-wide 1.2s ease-out; }
+svg[data-acting].act-shock .armL { animation: h-flailL 1.2s ease-out; }
+svg[data-acting].act-shock .armR { animation: h-flailR 1.2s ease-out; }
+svg[data-acting].act-shock .gape { animation: h-open 1.2s ease-out; }
+svg[data-acting].act-shock .mouth { animation: h-hide 1.2s step-end; }
+svg[data-acting].act-sad .head { animation: h-down 2s ease-in-out; }
+svg[data-acting].act-sad .body { animation: h-slump 2s ease-in-out; }
+svg[data-acting].act-sad .eyes { animation: h-half 2s ease-in-out; }
+
+/* The little sign over somebody's head: a note when they hum, a z when they nod off, a
+   question mark, a "ha". Sized to whoever it belongs to. */
+.emote { position: absolute; right: -8%; top: -6%; z-index: 6; pointer-events: none;
+         min-width: 1.6em; padding: .1em .32em; border-radius: 999px; text-align: center;
+         background: #ffffff; color: #2b2433; font: 900 12px/1.2 var(--font);
+         box-shadow: 0 0 0 1.5px #2b2433, 0 2px 0 rgba(43,36,51,.35); white-space: nowrap;
+         animation: emote var(--for, 2s) ease-out both; }
+@keyframes emote { 0% { transform: translateY(5px) scale(.3); opacity: 0; }
+                   12% { transform: translateY(-2px) scale(1.12); opacity: 1; }
+                   20% { transform: none; } 82% { opacity: 1; }
+                   100% { transform: translateY(-7px); opacity: 0; } }
+.emote-cheer { background: #ffd23f; }
+.emote-shock { background: #e0243f; color: #ffffff; }
+.emote-flex { background: #ffd23f; }
+.board .emote { font-size: calc(var(--pw, 30px) * .4); top: -14%; }
+/* In a name plate the top right is the card count, so the sign goes top left. */
+.tile .emote { font-size: 10px; right: auto; left: -16%; top: -16%; }
+
 
 /* The one in the middle is on their own, waiting for whoever comes next, so they call
    somebody over. It is the same arm the hand uses to say "you can send me out". */
@@ -430,6 +622,32 @@ body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .centre { min-wid
 .line .who { width: var(--ideal); }
 .line .who + .who { margin-left: -14px; }
 .line .who.on:active { transform: translateY(-15px); }
+/* On your turn the difference is the whole screen: the ones you can play stand forward with
+   a light under their feet and bob, as if asking to be picked; the rest step back into the
+   shade, greyed and faded, so the eye goes straight past them. Off your turn nobody is
+   dimmed — there is nothing to choose, and it is still your hand to look at. */
+.line:not(.mine) .who.off { filter: none; }
+.line.mine .who.off { filter: grayscale(.7) brightness(.8); opacity: .5; }
+.line.mine .who.on svg { animation: askMe 1.1s ease-in-out infinite; }
+.line.mine .who.on::before { content: ""; position: absolute; left: 50%; bottom: 0;
+                             width: 92%; height: 13%; margin-left: -46%; border-radius: 50%;
+                             background: rgba(255,210,63,.35); pointer-events: none;
+                             box-shadow: 0 0 0 2.5px #ffd23f, 0 0 14px 3px #ffd23f;
+                             animation: glow .9s ease-in-out infinite; }
+@keyframes askMe { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4%); } }
+@keyframes glow { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+
+/* Somebody called UNO — or the table called it for them — and it goes up over their face. */
+.shout { position: absolute; left: 50%; top: -14px; z-index: 5; padding: 3px 8px;
+         border-radius: 999px; background: #e0243f; color: #fff; white-space: nowrap;
+         font: 900 12px/1 var(--font); letter-spacing: .03em; pointer-events: none;
+         box-shadow: 0 2px 0 #8e0f22, 0 0 0 2px #fff;
+         animation: shoutUp 1.8s cubic-bezier(.2,.8,.3,1) forwards; }
+@keyframes shoutUp { 0%   { transform: translate(-50%, 6px) scale(.4); opacity: 0; }
+                     15%  { transform: translate(-50%, -4px) scale(1.15); opacity: 1; }
+                     25%  { transform: translate(-50%, -4px) scale(1); }
+                     80%  { opacity: 1; }
+                     100% { transform: translate(-50%, -16px) scale(1); opacity: 0; } }
 /* While a move is in the air nothing is pretended to have happened: the one you tapped is
    standing up, and the rest of the table stops answering so a second tap cannot queue. */
 #table.sending .who.on, #table.sending .queue, #table.sending .acts button {
@@ -488,8 +706,15 @@ body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .centre { min-wid
 .sheet .in { max-width: 560px; margin: 0 auto; }
 .hdl { width: 38px; height: 4px; border-radius: 4px; background: var(--bd); margin: 0 auto 12px; }
 .pick { display: flex; gap: 10px; }
-.pick button { flex: 1; height: 76px; border: 0; border-radius: 16px; color: #fff;
-               font-size: 13px; font-weight: 650; cursor: pointer; }
+.pick button { position: relative; flex: 1; height: 76px; border: 0; border-radius: 16px;
+               color: #fff; font-size: 13px; font-weight: 650; cursor: pointer;
+               display: grid; place-content: center; gap: 3px; }
+.pick button b { font-size: 15px; font-weight: 800; }
+.pick button .n { font-size: 11px; font-weight: 650; opacity: .92; }
+/* The colour you hold most of: ringed and starred, the one to pick if you are not sure. */
+.pick button.best { box-shadow: 0 0 0 3px var(--surface), 0 0 0 6px var(--ink); }
+.pick button.best::after { content: "\2605"; position: absolute; top: 5px; right: 8px;
+                           font-size: 15px; line-height: 1; }
 .pick .c-r { background: var(--r); } .pick .c-y { background: var(--y); color: #3a2800; }
 .pick .c-g { background: var(--g); } .pick .c-b { background: var(--b); }
 
@@ -547,9 +772,15 @@ body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .centre { min-wid
      without reading this far. A list of selectors here is a list that rots; a blanket is
      not. */
   .who, .who *, .heart { animation: none !important; transition: none !important; }
+  /* Everybody's habits and every face in a name plate, wherever they are drawn. people.js
+     never starts a habit for somebody who asked for less motion; this is the second lock. */
+  svg[data-nature], svg[data-nature] * { animation: none !important; }
   .heart { opacity: .7; transform: rotate(-45deg); }
   /* And everything on the table round them that moves on its own. */
-  .ring svg, .turn .tile, .uno-btn.live, .win-word, .queue.calling .who {
+  .ring svg, .turn .tile, .uno-btn.live, .win-word, .queue.calling .who,
+  .who::before, .who::after, .emote {
     animation: none !important;
   }
+  /* The shout still says who called it; it just stands still and goes. */
+  .shout { animation: none !important; transform: translate(-50%, -6px); }
 }

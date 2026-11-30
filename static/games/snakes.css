@@ -4,11 +4,11 @@
    board.css. This is the board itself: a hill of 3D pixel blocks, painted once into one small
    canvas by snakes.js and scaled up with every pixel kept hard. */
 
-/* One square is `--c` wide. The hill is ten squares wide and eleven and a quarter tall:
-   a strip of sky, ten steps of a grass top and a dirt front, and the path along the bottom
-   where everybody starts. The same 160 by 180 pixels the script paints, at any size. */
-.snakes-board { --c: 32px; width: calc(var(--c) * 10); height: calc(var(--c) * 11.25);
-                --pw: calc(var(--c) * .96); }
+/* One square is `--c` wide. The island is ten squares wide and ten and three-quarters
+   tall — the same 240 by 258 pixels the script paints, at any size. The people on it are two-thirds of a square
+   wide (PW in snakes.js), so a block's top is still there to stand on round their feet. */
+.snakes-board { --c: 32px; width: calc(var(--c) * 10); height: calc(var(--c) * 10.75);
+                --pw: calc(var(--c) * .66); }
 
 /* The pixels stay pixels. A canvas scaled up the ordinary way is smoothed, and a smoothed
    pixel-art hill is a blurred photograph of one. Each declaration for the browsers that
@@ -16,7 +16,7 @@
 .blocks { position: absolute; left: 0; top: 0; width: 100%; height: 100%; display: block;
           image-rendering: -webkit-optimize-contrast; image-rendering: crisp-edges;
           image-rendering: pixelated;
-          box-shadow: 0 0 0 3px #2b2433, 0 8px 0 3px #1c1724, 0 16px 24px 3px rgba(17,22,31,.25); }
+          border-radius: 14px; box-shadow: 0 0 0 3px #2b2433, 0 12px 28px rgba(17,22,31,.28); }
 
 /* Over the paint: the snakes' tongues, which are the one part of a snake that moves. */
 .lines { position: absolute; inset: 0; pointer-events: none; }

@@ -32,9 +32,34 @@
    twenty pixels wide — or who cannot see them at all. */
 .choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
            padding: 6px 16px 0; }
-.choices button { min-height: 36px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+.choices button { display: inline-flex; align-items: center; gap: 7px; min-height: 42px;
+                  padding: 0 14px 0 6px; border-radius: 999px; cursor: pointer;
                   border: 1.5px solid var(--me); background: var(--me-soft); color: var(--ink);
-                  font-size: 12.5px; font-weight: 650; }
+                  font-size: 13.5px; font-weight: 700; }
+/* A capture or getting one home: the moves worth noticing, filled rather than outlined. */
+.choices button.big { background: var(--me); border-color: var(--me); color: #fff; }
+
+/* The number: the same yellow disc on the button, over the head of whoever would go, and on
+   the square they would land on — so the choice is matching a 2 to a 2. */
+.choices .num, .board .tag, .board .dest b {
+  display: inline-grid; place-items: center; border-radius: 50%; flex: none;
+  background: #ffd23f; color: #2b2433; font-weight: 900; line-height: 1;
+  box-shadow: 0 0 0 2px #2b2433; }
+.choices .num { width: 28px; height: 28px; font-size: 14px; }
+.board .tag { position: absolute; left: 62%; top: -8%; z-index: 2;
+              width: calc(var(--c) * .62); height: calc(var(--c) * .62);
+              font-size: calc(var(--c) * .42); box-shadow: 0 0 0 1.5px #2b2433; }
+
+/* Where they would land: a ring on the square with the number in it, breathing. */
+.board .dest { position: absolute; z-index: 1; width: calc(var(--c) * .9); height: calc(var(--c) * .9);
+        margin: calc(var(--c) * -.72) 0 0 calc(var(--c) * -.45); border-radius: 50%;
+        display: grid; place-items: center; pointer-events: none;
+        border: 2px dashed #2b2433; background: rgba(255,210,63,.55);
+        animation: glow .9s ease-in-out infinite; }
+.board .dest b { width: 62%; height: 62%; font-size: calc(var(--c) * .4);
+          box-shadow: 0 0 0 1.5px #2b2433; }
+.board .dest.hit { background: rgba(224,36,63,.6); border-style: solid; }
+.board .dest.home { background: rgba(21,128,61,.6); border-style: solid; }
 
 @media (prefers-reduced-motion: reduce) {
   .board *, .board *::before, .board *::after { animation: none !important; }

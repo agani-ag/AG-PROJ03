@@ -49,6 +49,10 @@ are on `data-*` rather than built in JavaScript.
       <form method="POST" action="{% url 'games_seat' room.code %}" class="stack"
             style="margin-top:10px">
         {% csrf_token %}<input type="hidden" name="what" value="rules">
+        <label class="tg"><input type="checkbox" name="auto_uno" {% if options.auto_uno %}checked{% endif %}>
+          <span class="grow"><b style="font-size:14px">Call UNO for me</b>
+            <span class="tiny">Off, you tap UNO yourself in time — or get caught</span></span>
+          <span class="sw"><i></i></span></label>
         <label class="tg"><input type="checkbox" name="stacking" {% if options.stacking %}checked{% endif %}>
           <span class="grow"><b style="font-size:14px">Stacking</b>
             <span class="tiny">+2 on +2, +4 on +4</span></span><span class="sw"><i></i></span></label>

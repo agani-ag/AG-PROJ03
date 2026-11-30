@@ -1146,6 +1146,9 @@ class NothingMovesIfYouAskedItNotToTests(TestCase):
         # from four selectors to thirteen in one sitting, and the fourteenth would have
         # been forgotten.
         blanket = '.who *' in quiet and '.heart' in quiet
+        # The same for everybody's habits, which are drawn on the figure itself and so
+        # reach portraits in name plates as well as people standing in a `.who`.
+        people = 'svg[data-nature] *' in quiet
         checked = 0
         for selector, name in used:
             selector = ' '.join(selector.split()).lstrip('} ').strip()
@@ -1155,7 +1158,9 @@ class NothingMovesIfYouAskedItNotToTests(TestCase):
             with self.subTest(animation=name, selector=selector):
                 covered = selector in quiet or (
                     blanket and any(part in selector
-                                    for part in ('.who', '.body', '.heart')))
+                                    for part in ('.who', '.body', '.heart'))) or (
+                    people and selector.startswith('svg[data-') or (
+                        people and selector.startswith('.tile svg[data-nature]')))
                 self.assertTrue(covered,
                                 f'{selector} runs "{name}" and is not switched off')
         self.assertGreaterEqual(checked, 4, 'found suspiciously few animations to check')

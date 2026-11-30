@@ -234,19 +234,38 @@
       return [seats[game.uno_seat].name, " is down to one card — and said nothing."];
     }
     if (!mine) { return ["Waiting for ", seats[game.turn] ? seats[game.turn].name : "somebody"]; }
-    if (game.need_colour) { return [null, "Name a colour."]; }
+    if (game.need_colour) { return [null, "Pick a colour."]; }
     if (game.need_swap) { return [null, "Pick whose hand to take."]; }
-    if (game.pending) { return [null, game.pending + " to draw, or answer it."]; }
+    if (game.pending) {
+      /* What answers a stack is whatever kind started it, and the playable list is exactly
+         those — so the one word is read off them rather than worked out again here. */
+      var answer = game.playable.length ? CARDS[game.playable[0]].v : null;
+      return [null, answer
+        ? game.pending + " cards coming to you — play a " + (answer === "draw4" ? "+4" : "+2")
+          + " to pass them on, or take them."
+        : "Taking " + game.pending + " cards for you."];
+    }
     // Naming the card you just drew is most of what made drawing feel like a punishment:
     // something appeared somewhere in a fan of seven and you had to find it.
     if (game.drew !== null && game.playable.indexOf(game.drew) !== -1) {
       return [null, "You drew the " + name(game.drew) + " — play it, or keep it and pass."];
     }
     if (game.drew !== null) { return [null, "Nothing in that one — keep it and pass."]; }
-    if (game.playable.length) { return [null, "Your turn."]; }
+    if (game.playable.length) { return [null, "Your turn — " + matching(game) + "."]; }
     // Nothing matches, so one is already on the way: the table draws for you rather than
     // asking you to tap to be told there was nothing to decide.
     return [null, "Nothing matches — calling one over for you."];
+  }
+
+  /* What matches, in the words people use at a real table: the colour in play, or the
+     same number or sign as the one in the middle. Description only — which of yours
+     actually fit is still the server's list, and those are the ones lit up. */
+  var SIGN = { skip: "skip", reverse: "reverse", draw2: "+2" };
+  function matching(game) {
+    var top = game.top === null ? null : CARDS[game.top];
+    var said = game.colour ? "play any " + game.colour : "play any colour";
+    if (top && top.c) { said += ", or any " + (SIGN[top.v] || top.v); }
+    return said;
   }
 
   function say(game) {
@@ -274,7 +293,10 @@
       button.textContent = "Keep it and pass";
       button.dataset.what = "pass";
     } else {
-      button.textContent = "Take one";
+      /* Plain words. "Take one" was the people-as-cards way of saying it and nobody who
+         has played UNO anywhere else reads it as the draw pile. */
+      button.textContent = mine && game.pending ? "Take " + game.pending + " cards"
+                                                : "Draw a card";
       button.dataset.what = "draw";
       button.disabled = !mine || game.need_colour || game.need_swap;
     }
@@ -283,7 +305,10 @@
     var held = game.hand.length;
     var said = !!(game.said_uno && game.said_uno[state.you]);
     var caught = game.uno_open && game.uno_seat !== null && game.uno_seat !== state.you;
-    var call = held > 0 && held <= 2 && !said;
+    /* When the table calls it for you, the button only lights to catch somebody else: a
+       button pulsing at you to do something already done is a button that lies. */
+    var auto = !!(state.options && state.options.auto_uno);
+    var call = !auto && held > 0 && held <= 2 && !said;
     var who = caught ? state.seats[game.uno_seat] : null;
     uno.disabled = !(caught || call);
     uno.classList.toggle("live", !uno.disabled);
@@ -445,20 +470,23 @@
     el("ring").className = "ring " + (SHORT[game.colour] || "")
       + (game.direction === -1 ? " ccw" : "");
     el("colour-word").textContent = game.colour || "your choice";
-    el("draw-count").textContent = game.draw_count + " waiting";
+    el("draw-count").textContent = "Draw · " + game.draw_count;
     el("draw-pile").disabled = !mine || game.drew !== null || game.need_colour || game.need_swap;
 
     renderTable(game, mine);
+    el("hand").classList.toggle("mine", mine);
 
     say(game);
     action(game);
     clock(game);
+    nudge(mine);
+    shout(game);
 
     var wild = mine && game.need_colour, swap = mine && game.need_swap;
     el("colour-picker").hidden = !wild;
     el("swap-picker").hidden = !swap;
     el("scrim").hidden = !(wild || swap);
-    if (wild) { el("colour-hint").textContent = mostOf(game.hand); }
+    if (wild) { colours(game.hand); }
     if (swap) {
       var list = el("swap-list");
       clear(list);
@@ -594,6 +622,13 @@
     fitLine();
     courting(want, mine);
     joinIn(arrived);
+    /* Two or more arriving at once in the middle of a round is somebody's +2 or +4 landing
+       on you, or being caught: the ones already standing there take a fright. */
+    if (arrived.length >= 2 && arrived.length < want.length) {
+      want.forEach(function (index) {
+        if (arrived.indexOf(lineNodes[index]) === -1) { People.react(lineNodes[index], "shock"); }
+      });
+    }
   }
 
   /* How close they stand is worked out from the room there actually is, not fixed in the
@@ -768,12 +803,61 @@
     return card.c ? card.c + " " + what : what;
   }
 
-  function mostOf(hand) {
-    var counts = {};
-    hand.forEach(function (i) { if (CARDS[i].c) { counts[CARDS[i].c] = (counts[CARDS[i].c] || 0) + 1; } });
-    var best = null;
-    Object.keys(counts).forEach(function (c) { if (!best || counts[c] > counts[best]) { best = c; } });
-    return best ? "You hold " + counts[best] + " " + best + "." : "";
+  /* The four colours, each saying how many of it you hold, and the one you hold most of
+     marked: that is the colour almost everybody should pick, and now nobody has to count
+     their own hand behind a sheet that covers it. */
+  function colours(hand) {
+    var counts = {}, best = null;
+    hand.forEach(function (i) {
+      if (CARDS[i].c) { counts[CARDS[i].c] = (counts[CARDS[i].c] || 0) + 1; }
+    });
+    Object.keys(counts).forEach(function (c) {
+      if (!best || counts[c] > counts[best]) { best = c; }
+    });
+    document.querySelectorAll("#colour-picker [data-colour]").forEach(function (button) {
+      var c = button.dataset.colour, n = counts[c] || 0;
+      clear(button);
+      button.appendChild(make("b", null, c.charAt(0).toUpperCase() + c.slice(1)));
+      button.appendChild(make("span", "n", n ? "You hold " + n : "None held"));
+      button.classList.toggle("best", c === best);
+    });
+    el("colour-hint").textContent = best ? "Starred: the colour you hold most of." : "";
+  }
+
+  /* ---------- your turn, when you are not looking ----------
+     A phone face-up on the table while somebody else thinks for ten seconds is a phone
+     nobody is watching. The moment the turn comes round: a short buzz where the phone can,
+     and the tab's title says so where it cannot. Only on the change, never on every poll. */
+  var wasMine = null, plainTitle = document.title;
+  function nudge(mine) {
+    if (mine && wasMine === false) {
+      try { if (navigator.vibrate) { navigator.vibrate(70); } } catch (e) { /* not allowed */ }
+    }
+    document.title = mine ? "● Your turn — " + plainTitle : plainTitle;
+    wasMine = mine;
+  }
+
+  /* ---------- somebody calls UNO ----------
+     Whoever called it — you, or the table for you — gets a shout over their head for a
+     moment, so a call nobody tapped is still a call everybody sees. */
+  var called = null;
+  function shout(game) {
+    var now = (game.said_uno || []).slice();
+    if (called && called.length === now.length) {
+      now.forEach(function (yes, seat) {
+        if (!yes || called[seat] || game.counts[seat] !== 1) { return; }
+        /* Into the face tile, not the seat: a seat's last child is the line a screen
+           reader hears, and renderSeats rewrites it on every poll. */
+        var seatNode = seat === state.you ? el("me-seat") : seatNodes[seat];
+        var node = seatNode && seatNode.querySelector(".tile");
+        if (!node) { return; }
+        var word = make("span", "shout", "UNO!");
+        node.appendChild(word);
+        setTimeout(function () { if (word.parentNode) { word.parentNode.removeChild(word); } },
+                   1800);
+      });
+    }
+    called = now;
   }
 
   function rulesLine() {

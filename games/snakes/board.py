@@ -1,9 +1,16 @@
 """The board: a hundred squares, the ladders up and the snakes down.
 
-The classic layout — nine ladders and ten snakes, the one most people grew up with. It is
-data rather than logic, and the rules and the page both take it from here: the page is sent
-it with every table rather than keeping a copy of its own, so changing a snake here changes
-the board everybody sees.
+A SIMPLE BOARD, ON PURPOSE. It used to be the classic layout — nine ladders and ten snakes —
+and on a phone that was a tangle: snakes and ladders crossing each other over half the
+board, numbers hidden under them, and three snakes long enough (87 to 24, 62 to 19, 49 to
+11) to undo most of a game in one roll. It was asked to be simpler and easier, so it is now
+seven ladders and five snakes, each one close to straight up or down, spread out so nothing
+crosses anything, and no snake longer than about two rows. The ladders still outnumber the
+snakes, which is what makes it a board people like losing on.
+
+It is data rather than logic, and the rules and the page both take it from here: the page
+is sent it with every table rather than keeping a copy of its own, so changing a snake here
+changes the board everybody sees.
 
 Squares are numbered 1 to 100. Nought is off the board, where everybody starts.
 """
@@ -12,12 +19,12 @@ LAST = 100
 
 #: Bottom of the ladder -> top.
 LADDERS = {
-    1: 38, 4: 14, 9: 31, 21: 42, 28: 84, 36: 44, 51: 67, 71: 91, 80: 100,
+    2: 38, 7: 33, 21: 42, 36: 64, 51: 71, 72: 91, 80: 99,
 }
 
 #: Head of the snake -> tail.
 SNAKES = {
-    16: 6, 47: 26, 49: 11, 56: 53, 62: 19, 64: 60, 87: 24, 93: 73, 95: 75, 98: 78,
+    17: 4, 47: 26, 62: 43, 88: 67, 95: 75,
 }
 
 

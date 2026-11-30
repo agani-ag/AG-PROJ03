@@ -6,8 +6,13 @@ tested in microseconds, and the one thing that decides what a browser may know i
 
 There are no decisions in this game. Every turn is a roll, and the dice decide everything
 after it. That makes the interesting parts the edges — the six that rolls again, the last
-few squares where an overshoot bounces you back, the turn that runs out while somebody has
-put their phone down — and those are what most of this file is about.
+few squares where a roll can be too big, the turn that runs out while somebody has put
+their phone down — and those are what most of this file is about.
+
+NOBODY EVER GOES BACKWARDS NEAR 100. The printed rule bounces an overshoot back off the end
+by the difference, and it was taken out because it was asked to be: a piece on 97 rolling a
+five walked to 100 and then back down to 98, onto a snake, and to a child that is the game
+cheating. A roll past 100 now wins; with `exact_finish` on, it leaves you where you are.
 
 Everything in a state is a list indexed by seat position: `at`, `misses`.
 """
@@ -25,8 +30,14 @@ MAX_SIXES = 3
 #: The arguments people have, and what the box says.
 DEFAULTS = {
     'six_again': True,       # a six rolls again
-    'exact_finish': True,    # you must land on 100; rolling past it bounces you back
+    # OFF: roll past 100 and you have still reached it. On, you need the exact number, and
+    # a roll that is too big leaves you where you are — never back down the board.
+    'exact_finish': False,
     'six_to_start': False,   # nobody moves onto the board until they have rolled a six
+    # ON. A player's own roll that would land on a snake's head is thrown again, up to
+    # twice. Read where a player's move comes in (games/snakes/game.py), never here — the
+    # rules roll whatever die they are handed.
+    'kind_dice': True,
 }
 
 _SYSTEM = random.SystemRandom()
@@ -94,20 +105,18 @@ def _say(state, text):
 def step(start, rolled, opts):
     """Where a roll of `rolled` from `start` comes to rest, and how it got there.
 
-    Returns `(landed, to, via, bounced)`: the square the dice reached, the square you end on
-    after any ladder or snake, which of the two it was, and whether the roll overshot 100 and
-    came back. Pure arithmetic, so the page can be told exactly what to draw.
+    Returns `(landed, to, via, short)`: the square the dice reached, the square you end on
+    after any ladder or snake, which of the two it was, and whether the roll was too big to
+    use — which only happens with an exact finish, and leaves you exactly where you were.
+    Pure arithmetic, so the page can be told exactly what to draw.
     """
     target = start + rolled
-    bounced = False
     if target > board.LAST:
         if opts['exact_finish']:
-            target = board.LAST - (target - board.LAST)
-            bounced = True
-        else:
-            target = board.LAST
+            return start, start, None, True
+        target = board.LAST
     to, via = board.lands(target)
-    return target, to, via, bounced
+    return target, to, via, False
 
 
 def roll(state, seat, now, rng=None, opts=None, forced=False):
@@ -126,7 +135,7 @@ def roll(state, seat, now, rng=None, opts=None, forced=False):
     rolled = rng.randint(1, 6)
     start = state['at'][seat]
     last = {'seat': seat, 'roll': rolled, 'from': start, 'landed': start, 'to': start,
-            'via': None, 'bounced': False, 'again': False, 'waiting': False,
+            'via': None, 'short': False, 'again': False, 'waiting': False,
             'forced': forced}
 
     if opts['six_to_start'] and start == 0 and rolled != 6:
@@ -139,9 +148,9 @@ def roll(state, seat, now, rng=None, opts=None, forced=False):
         _pass(state, now)
         return state, None
 
-    landed, to, via, bounced = step(start, rolled, opts)
+    landed, to, via, short = step(start, rolled, opts)
     state['at'][seat] = to
-    last.update(landed=landed, to=to, via=via, bounced=bounced)
+    last.update(landed=landed, to=to, via=via, short=short)
     _say(state, 'Rolled %d to %d%s' % (rolled, to,
                                        ' up a ladder' if via == 'ladder' else
                                        ' down a snake' if via == 'snake' else ''))

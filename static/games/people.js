@@ -116,7 +116,7 @@
     var n = (card.c || "w").charCodeAt(0) * 37 + (v.charCodeAt(0) || 0) * 17 + v.length * 7
             + (seed || 0) * 131;
     var her = card.c ? !!WOMAN[KEY[card.c]] : (n >> 7) % 2 === 0;
-    return { skin: n % 6, hair: HAIR[(n >> 2) % 6], her: her,
+    return { n: n, skin: n % 6, hair: HAIR[(n >> 2) % 6], her: her,
              style: (her ? HER : HIM)[(n >> 1) % 6],
              grin: n % 3, brow: (n >> 3) % 3,
              arms: gestureFor(card, n >> 4),
@@ -444,7 +444,18 @@
         : "M28.6,35.2 Q32,38.8 35.4,35.2",
       fill: look.grin === 1 && card.v !== "skip" ? "#9b3b3b" : "none",
       stroke: "#7a2f2f", "stroke-width": "1.3", "stroke-linecap": "round",
-      "stroke-linejoin": "round" }));
+      "stroke-linejoin": "round", "class": "mouth" }));
+    /* A second mouth, open, for a yawn, a laugh or somebody talking. Hidden until one of
+       those shows it; the stylesheet swaps the two. */
+    head[1].appendChild(svgEl("ellipse", { cx: "32", cy: "36.6", rx: "2.4", ry: "2.7",
+                                           fill: "#7a2f2f", opacity: "0", "class": "gape" }));
+
+    /* Who they are, as well as what they look like. */
+    var nature = natureOf(look.n, spec.seed);
+    svg.setAttribute("data-nature", nature);
+    svg.style.setProperty("--pace", String(NATURES[nature].pace));
+    if (portrait) { svg.setAttribute("data-portrait", "1"); }
+    wake();
     return svg;
   }
 
@@ -458,8 +469,167 @@
     return figure(copy);
   }
 
+  /* ============================================================
+     WHO THEY ARE
+
+     Everybody has a nature, and it shows in what they do while nothing is happening —
+     the way people at a real table are not a row of the same idle on a loop. The sleepy
+     one yawns and nods off and jolts awake; the fidgety one taps a foot and scratches
+     their head and cannot stand still; the shy one peeks and looks at their shoes; the
+     chatty one talks to nobody in particular and laughs at it.
+
+     Each nature is three things: a PACE (how fast their ordinary idle runs — sleepy is
+     slow, fidgety is quick), a GAP (how long they go between doing something), and the
+     HABITS they choose from. A habit is one class on the figure for as long as it lasts;
+     everything it moves is in the stylesheet, as transforms on the parts the drawing
+     already names (head, arms, eyes, body, mouth).
+
+     WHEN is the part that makes it look like a crowd rather than a sprite sheet: nobody
+     is on a timer of their own. One clock for the whole page looks round every half
+     second, and anybody whose moment has come does something — and never more than three
+     at once, so the table is a few people doing things rather than all of them at it.
+
+     Nobody acts while it would get in the way of the game: not someone with a hand up
+     asking to be played or moved, not your hand while it is your turn to choose from it,
+     not somebody walking, not the couple holding hands. And none of it at all for anybody
+     who has asked their phone for less motion.
+     ============================================================ */
+  var NATURES = {
+    sunny:   { pace: 0.85, gap: [3.5, 7],  habits: ["wave", "hop", "dance", "sing", "wave"] },
+    sleepy:  { pace: 1.45, gap: [5, 10],   habits: ["yawn", "doze", "stretch", "yawn"] },
+    fidgety: { pace: 0.7,  gap: [2.5, 5],  habits: ["tap", "look", "scratch", "shift", "tap"] },
+    shy:     { pace: 1.15, gap: [6, 11],   habits: ["peek", "down", "peek", "smallwave"] },
+    proud:   { pace: 1.0,  gap: [5, 9],    habits: ["hips", "chin", "flex", "chin"] },
+    curious: { pace: 0.95, gap: [3.5, 7],  habits: ["look", "wonder", "lean", "look"] },
+    chatty:  { pace: 0.9,  gap: [3, 6.5],  habits: ["talk", "laugh", "talk", "smallwave"] },
+    calm:    { pace: 1.3,  gap: [7, 13],   habits: ["breathe", "watch", "nod", "stretch"] }
+  };
+  var NATURE_LIST = Object.keys(NATURES);
+
+  /* How long each habit takes, and the little sign over their head that goes with some. */
+  var HABIT_MS = { wave: 1700, smallwave: 1300, hop: 900, dance: 2200, sing: 2400,
+                   yawn: 2300, doze: 3400, stretch: 1900, tap: 1700, look: 2500,
+                   scratch: 1900, shift: 1500, peek: 1900, down: 2300, hips: 2300,
+                   chin: 2000, flex: 1600, wonder: 2300, lean: 1900, talk: 2400,
+                   laugh: 1700, breathe: 3000, watch: 2100, nod: 1400,
+                   cheer: 1500, shock: 1200, sad: 2000 };
+  var SIGN = { sing: "\u266A", doze: "z", wonder: "?", talk: "\u2026", laugh: "ha",
+               cheer: "!", shock: "!", sad: "\u2026", flex: "\u2605" };
+  /* A face in a name plate is a head and nothing else, so it only has the habits a head
+     can have. */
+  var HEAD_ONLY = { sing: 1, yawn: 1, doze: 1, look: 1, peek: 1, down: 1, chin: 1,
+                    wonder: 1, talk: 1, laugh: 1, breathe: 1, nod: 1, cheer: 1, shock: 1,
+                    sad: 1 };
+
+  /* The same person is always the same nature. Four people with consecutive seeds — the
+     four pieces one Ludo player moves — always get four different ones. */
+  function natureOf(n, seed) {
+    var k = seed === undefined || seed === null ? ((n * 7) ^ (n >> 3)) : n + seed * 3;
+    return NATURE_LIST[((k % 8) + 8) % 8];
+  }
+
+  var calm = !!(window.matchMedia
+                && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  var nextAt = typeof WeakMap === "function" ? new WeakMap() : null;
+  var acting = 0, MOST_AT_ONCE = 3, clock = null;
+
+  function wake() {
+    if (clock || calm || !nextAt) { return; }
+    clock = setInterval(look, 500);
+  }
+
+  function between(gap) { return (gap[0] + Math.random() * (gap[1] - gap[0])) * 1000; }
+
+  /* Whether this person is busy being part of the game right now. */
+  function engaged(svg) {
+    var who = svg.parentNode;
+    if (!who || !who.classList) { return true; }
+    var c = who.classList;
+    if (c.contains("on") || c.contains("pick") || c.contains("turn") || c.contains("leaving")
+        || c.contains("joining") || c.contains("arriving")) { return true; }
+    if (who.dataset && who.dataset.courting) { return true; }
+    if (svg.closest && (svg.closest(".queue") || svg.closest(".line.mine"))) { return true; }
+    return false;
+  }
+
+  function look() {
+    if (document.hidden) { return; }
+    var now = Date.now();
+    var all = document.querySelectorAll("svg[data-nature]");
+    for (var i = 0; i < all.length; i += 1) {
+      var svg = all[i];
+      if (svg.getAttribute("data-acting")) { continue; }
+      var nature = NATURES[svg.getAttribute("data-nature")] || NATURES.calm;
+      var due = nextAt.get(svg);
+      if (!due) {
+        /* First sight of them: somewhere inside their usual gap, so a hand dealt all at
+           once does not all start at the same moment. */
+        nextAt.set(svg, now + Math.random() * nature.gap[1] * 1000);
+        continue;
+      }
+      if (now < due) { continue; }
+      if (acting >= MOST_AT_ONCE || engaged(svg) || !svg.getClientRects().length) {
+        nextAt.set(svg, now + 700 + Math.random() * 1500);
+        continue;
+      }
+      var habits = nature.habits;
+      if (svg.getAttribute("data-portrait")) {
+        habits = habits.filter(function (h) { return HEAD_ONLY[h]; });
+        if (!habits.length) { habits = ["look", "nod"]; }
+      }
+      act(svg, habits[Math.floor(Math.random() * habits.length)], false);
+    }
+  }
+
+  function act(svg, habit, urgent) {
+    var was = svg.getAttribute("data-acting");
+    if (was) {
+      if (!urgent) { return; }
+      stop(svg);
+    }
+    var nature = NATURES[svg.getAttribute("data-nature")] || NATURES.calm;
+    /* Something the game made happen does not count against the three at once. */
+    var counts = !urgent;
+    if (counts) { acting += 1; }
+    svg.setAttribute("data-acting", habit);
+    svg.classList.add("act-" + habit);
+    var sign = null, holder = svg.parentNode;
+    if (SIGN[habit] && holder && holder.appendChild) {
+      sign = document.createElement("span");
+      sign.className = "emote emote-" + habit;
+      sign.textContent = SIGN[habit];
+      sign.style.setProperty("--for", HABIT_MS[habit] + "ms");
+      holder.appendChild(sign);
+    }
+    var ends = setTimeout(function () { stop(svg); }, HABIT_MS[habit] || 1500);
+    svg._habit = { habit: habit, sign: sign, ends: ends, counts: counts };
+    nextAt.set(svg, Date.now() + (HABIT_MS[habit] || 1500) + between(nature.gap));
+  }
+
+  function stop(svg) {
+    var h = svg._habit;
+    if (!h) { return; }
+    clearTimeout(h.ends);
+    svg.classList.remove("act-" + h.habit);
+    svg.removeAttribute("data-acting");
+    if (h.sign && h.sign.parentNode) { h.sign.parentNode.removeChild(h.sign); }
+    svg._habit = null;
+    if (h.counts) { acting = Math.max(0, acting - 1); }
+  }
+
+  /* The game telling somebody something happened to them: a cheer up a ladder or on
+     getting home, a start when a snake gets them or they are sent back, a sigh. It
+     interrupts whatever they were doing, and does not count against the three. */
+  function react(node, how) {
+    if (calm || !node || !HABIT_MS[how]) { return; }
+    var svg = node.tagName && node.tagName.toLowerCase() === "svg" ? node
+      : node.querySelector && node.querySelector("svg[data-nature]");
+    if (svg) { act(svg, how, true); }
+  }
+
   window.GamesPeople = {
     figure: figure, face: face, looksOf: looksOf, KIT: KIT, KEY: KEY, SHADE: SHADE,
+    react: react, natureOf: natureOf, NATURES: NATURES,
     VIEW: VIEW, SHOULDER: SHOULDER, NECK: NECK,
     /* height over width, and how far down the drawing the feet touch the ground */
     RATIO: VIEW.h / VIEW.w, FOOT: VIEW.foot / VIEW.h

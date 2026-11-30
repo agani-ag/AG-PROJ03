@@ -27,9 +27,23 @@ TARGETS = (0, 200, 500)
 #: For the console: what the count beside each seat is.
 COUNT_LABEL = 'Cards'
 
+def _play(state, seat, data, now, rng, opts):
+    """A card from a player's hand — calling UNO with it, when the table does that for you.
+
+    Called only for a card the rules will accept, and only when it leaves one: the same
+    order a person who remembered would tap in, UNO and then the card. A refused card must
+    not leave the call behind, or it would still count after the hand had grown again.
+    """
+    opts = rules.options(opts)
+    card = data.get('card')
+    if (opts['auto_uno'] and len(state['hands'][seat]) == 2
+            and card in rules.legal(state, seat, opts)):
+        rules.say_uno(state, seat, now)
+    return rules.play(state, seat, card, now, rng, opts)
+
+
 ACTIONS = {
-    'play': lambda state, seat, data, now, rng, opts: rules.play(
-        state, seat, data.get('card'), now, rng, opts),
+    'play': _play,
     'draw': lambda state, seat, data, now, rng, opts: rules.draw(state, seat, now, rng, opts),
     'pass': lambda state, seat, data, now, rng, opts: rules.pass_turn(state, seat, now),
     'colour': lambda state, seat, data, now, rng, opts: rules.choose_colour(
