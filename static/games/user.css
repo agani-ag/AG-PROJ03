@@ -637,6 +637,40 @@ body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .centre { min-wid
 @keyframes askMe { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4%); } }
 @keyframes glow { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 
+/* ---------- cards handed to somebody ----------
+   A line across the felt — "Preethi's +4 — Rahul takes 4 cards" — with the number in a
+   disc, red for a +2, black ringed in all four colours for a +4, orange when somebody was
+   caught. And a badge over the face it landed on. */
+.news { position: absolute; left: 50%; top: 71%; z-index: 9; transform: translate(-50%, -50%);
+        display: flex; align-items: center; gap: 9px; max-width: 94%;
+        padding: 6px 14px 6px 6px; border-radius: 999px; background: #ffffff; color: #1d1a24;
+        font-size: 13.5px; font-weight: 750; line-height: 1.25; text-align: left;
+        box-shadow: 0 0 0 2.5px #2b2433, 0 8px 20px rgba(17,22,31,.3); }
+.news[hidden] { display: none; }
+.news .big { flex: none; display: grid; place-items: center; min-width: 40px; height: 40px;
+             padding: 0 6px; border-radius: 999px; background: #e0243f; color: #ffffff;
+             font: 900 17px/1 var(--font); box-shadow: inset 0 -3px 0 rgba(0,0,0,.22); }
+.news-draw4 .big, .news-stack .big { background: #2b2433;
+  box-shadow: 0 0 0 2.5px #ffd23f, 0 0 0 5px #e0243f, inset 0 -3px 0 rgba(0,0,0,.3); }
+.news-caught .big { background: #ea7a12; }
+.news-draw, .news-time { padding-left: 14px; }
+.news.showing { animation: newsIn .34s cubic-bezier(.2,.8,.3,1.25); }
+@keyframes newsIn { from { transform: translate(-50%, -30%) scale(.6); opacity: 0; }
+                    to { transform: translate(-50%, -50%) scale(1); opacity: 1; } }
+
+.plus { position: absolute; left: -12px; top: -12px; z-index: 6; padding: 3px 7px;
+        border-radius: 999px; background: #e0243f; color: #ffffff; white-space: nowrap;
+        font: 900 13px/1 var(--font); pointer-events: none;
+        box-shadow: 0 0 0 2px #ffffff, 0 2px 0 #8e0f22;
+        animation: plusUp 2.4s cubic-bezier(.2,.8,.3,1) forwards; }
+.plus-draw4, .plus-stack { background: #2b2433; box-shadow: 0 0 0 2px #ffd23f, 0 2px 0 #000; }
+.plus-caught { background: #ea7a12; }
+.plus-draw, .plus-time { background: #2563eb; box-shadow: 0 0 0 2px #ffffff, 0 2px 0 #1e3a8a; }
+@keyframes plusUp { 0%   { transform: translateY(8px) scale(.4); opacity: 0; }
+                    14%  { transform: translateY(-2px) scale(1.2); opacity: 1; }
+                    24%  { transform: none; } 80% { opacity: 1; }
+                    100% { transform: translateY(-14px); opacity: 0; } }
+
 /* Somebody called UNO — or the table called it for them — and it goes up over their face. */
 .shout { position: absolute; left: 50%; top: -14px; z-index: 5; padding: 3px 8px;
          border-radius: 999px; background: #e0243f; color: #fff; white-space: nowrap;
@@ -778,7 +812,7 @@ body.fit .wrap, body.fit #table, body.fit #play, .felt, .line, .centre { min-wid
   .heart { opacity: .7; transform: rotate(-45deg); }
   /* And everything on the table round them that moves on its own. */
   .ring svg, .turn .tile, .uno-btn.live, .win-word, .queue.calling .who,
-  .who::before, .who::after, .emote {
+  .who::before, .who::after, .emote, .news.showing, .plus {
     animation: none !important;
   }
   /* The shout still says who called it; it just stands still and goes. */

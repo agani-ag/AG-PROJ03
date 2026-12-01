@@ -319,54 +319,57 @@ class DrawingTests(TestCase):
         _, error = rules.pass_turn(state, 0, at(1))
         self.assertEqual(error, 'Draw a card first.')
 
-    def test_drawing_keeps_going_until_something_fits_by_default(self):
-        """The one place this differs from the box. Taking a single card and losing your turn
-        reads as a punishment on a phone — you tap, something appears, and the turn is gone."""
-        self.assertTrue(rules.DEFAULTS['draw_until'])
+    def test_one_card_that_does_not_fit_is_all_you_take(self):
+        """Asked for: drawing pulled six or eight cards on a bad turn and a round took for
+        ever. One card, and if it does not fit, the turn is over."""
+        self.assertNotIn('draw_until', rules.DEFAULTS)
         state = table([[card('blue', '9')], [0]], top=card('red', '3'),
                       pile=[card('red', '7'), card('blue', '2'), card('green', '2')])
         state, _ = rules.draw(state, 0, at(1))
-        self.assertEqual(len(state['hands'][0]), 4)       # two useless, then the red 7
+        self.assertEqual(len(state['hands'][0]), 2, 'one card, the green 2, and no more')
+        self.assertEqual(state['turn'], 1, 'it did not fit, so the turn is over')
+        self.assertIsNone(state['drew'])
+
+    def test_one_card_that_fits_can_be_played(self):
+        state = table([[card('blue', '9')], [0]], top=card('red', '3'),
+                      pile=[card('blue', '2'), card('red', '7')])
+        state, _ = rules.draw(state, 0, at(1))
+        self.assertEqual(len(state['hands'][0]), 2)
         self.assertEqual(state['turn'], 0, 'the turn stays with them to play it')
         self.assertEqual(state['drew'], card('red', '7'))
+        state, error = rules.play(state, 0, card('red', '7'), at(2))
+        self.assertIsNone(error)
 
-    def test_the_printed_rule_is_still_there_for_anybody_who_wants_it(self):
-        state = table([[card('blue', '9')], [0]], top=card('red', '3'),
-                      pile=[card('blue', '7')])
-        state, _ = rules.draw(state, 0, at(1), opts={'draw_until': False})
-        self.assertEqual(len(state['hands'][0]), 2)
-        self.assertEqual(state['turn'], 1, 'one card, and the turn is over')
-
-    def test_a_wild_four_drawn_on_the_way_is_judged_on_the_hand_it_lands_in(self):
-        """_give rebinds the hand, so a reference taken before the first draw goes stale. In
-        draw-until mode something of the colour in play can arrive before the four does, and
-        then the four is not legal after all."""
-        state = table([[card('blue', '9')], [0]], top=card('red', '3'),
-                      pile=[card(None, 'draw4'), card('red', '2')])
-        state, _ = rules.draw(state, 0, at(1))
-        # The red 2 came first and is playable, so the draw stops there and the four is never
-        # reached. What matters is that the stop was judged against the hand as it then was.
-        self.assertEqual(state['drew'], card('red', '2'))
-        self.assertEqual(len(state['hands'][0]), 2)
-
-    def test_draw_until_keeps_going_until_something_fits(self):
+    def test_a_table_made_with_the_old_switch_draws_one_too(self):
+        """A table saved with draw-until on still has the name in its options. It means
+        nothing now."""
         state = table([[card('blue', '9')], [0]], top=card('red', '3'),
                       pile=[card('red', '7'), card('blue', '2'), card('green', '2')])
         state, _ = rules.draw(state, 0, at(1), opts={'draw_until': True})
-        self.assertEqual(len(state['hands'][0]), 4)       # two useless, then the red 7
-        self.assertEqual(state['turn'], 0)
+        self.assertEqual(len(state['hands'][0]), 2)
+        self.assertNotIn('draw_until', rules.options({'draw_until': True}))
+
+    def test_a_wild_four_drawn_is_judged_on_the_hand_it_lands_in(self):
+        """_give rebinds the hand, so a reference taken before the draw goes stale. A wild
+        four drawn into a hand holding the colour in play may not be played."""
+        state = table([[card('red', '9')], [0]], top=card('red', '3'),
+                      pile=[card(None, 'draw4')])
+        state['turn'] = 0
+        state, _ = rules.draw(state, 0, at(1))
+        self.assertIsNone(state['drew'], 'red in hand, so the four is not legal')
+        self.assertEqual(state['turn'], 1)
 
     def test_the_pile_is_shuffled_back_in_when_it_runs_out(self):
         state = table([[card('blue', '9')], [0]], top=card('red', '3'), pile=[])
         state['discard'] = [card('green', '1'), card('green', '2'), card('red', '3')]
-        state, _ = rules.draw(state, 0, at(1), rng=Fixed(), opts={'draw_until': False})
+        state, _ = rules.draw(state, 0, at(1), rng=Fixed())
         self.assertEqual(state['discard'], [card('red', '3')])
         self.assertEqual(len(state['hands'][0]), 2)
 
     def test_running_out_with_nothing_to_shuffle_back_does_not_hang(self):
         """Impossible with a real deck. A loop that cannot end is worse than a short hand."""
         state = table([[card('blue', '9')], [0]], top=card('red', '3'), pile=[])
-        state, error = rules.draw(state, 0, at(1), opts={'draw_until': True})
+        state, error = rules.draw(state, 0, at(1))
         self.assertIsNone(error)
         self.assertEqual(state['turn'], 1)
 

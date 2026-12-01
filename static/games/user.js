@@ -254,7 +254,7 @@
     if (game.playable.length) { return [null, "Your turn — " + matching(game) + "."]; }
     // Nothing matches, so one is already on the way: the table draws for you rather than
     // asking you to tap to be told there was nothing to decide.
-    return [null, "Nothing matches — calling one over for you."];
+    return [null, "Nothing matches — taking one card for you."];
   }
 
   /* What matches, in the words people use at a real table: the colour in play, or the
@@ -481,6 +481,7 @@
     clock(game);
     nudge(mine);
     shout(game);
+    tell(game);
 
     var wild = mine && game.need_colour, swap = mine && game.need_swap;
     el("colour-picker").hidden = !wild;
@@ -837,6 +838,73 @@
     wasMine = mine;
   }
 
+  /* ---------- cards handed to somebody ----------
+     A count going from 5 to 9 beside a face says nothing about why. So whenever the rules
+     hand somebody cards, the server says who, how many and why (`news`), and the table
+     says it out loud: a "+4" over the face it landed on, and a line across the felt —
+     "Preethi's +4 — Rahul takes 4 cards". One card from the pile is only the badge on
+     somebody else's face; on your own it is the line too, when it did not fit, so you know
+     why your turn went. */
+  var newsSeen = state.game && state.game.news ? state.game.news.id : 0;
+  var newsTimer = null;
+  function seatName(seat) {
+    var s = state.seats[seat];
+    return s ? s.name : "Somebody";
+  }
+  function tell(game) {
+    var n = game.news;
+    if (!n || n.id <= newsSeen) { return; }
+    newsSeen = n.id;
+    var you = n.seat === state.you, who = you ? "you" : seatName(n.seat);
+    var by = n.by === null || n.by === undefined ? null
+      : n.by === state.you ? "Your" : seatName(n.by) + "\u2019s";
+    var cards = n.n === 1 ? "1 card" : n.n + " cards";
+    var big = "+" + n.n, line = null, kind = n.why;
+
+    if (n.why === "draw2" || n.why === "draw4") {
+      var sign = n.why === "draw4" ? "+4" : "+2";
+      line = (by ? by + " " + sign + " \u2014 " : "")
+        + (you ? (by ? "you take " : "You take ") : who + " takes ") + cards;
+    } else if (n.why === "stack") {
+      var adder = n.by === null || n.by === undefined ? null
+        : n.by === state.you ? "You" : seatName(n.by);
+      line = you ? cards + " coming to you \u2014 answer it or take them"
+                 : (adder ? adder + " added to the stack \u2014 " : "") + cards
+                   + " waiting for " + who;
+    } else if (n.why === "caught") {
+      big = "+" + n.n;
+      line = (n.by !== null && n.by !== undefined
+              ? (n.by === state.you ? "You caught " : seatName(n.by) + " caught ")
+              : "Caught: ") + (you ? "you" : who) + " \u2014 no UNO called, " + cards;
+    } else if (you && n.why === "draw" && n.fits === false) {
+      line = "You took 1 card \u2014 no match, so your turn passes.";
+    } else if (you && n.why === "time") {
+      line = "Time ran out \u2014 the table took 1 card for you.";
+    }
+
+    /* The badge, over whoever got them. */
+    var seatNode = you ? el("me-seat") : seatNodes[n.seat];
+    var tile = seatNode && seatNode.querySelector(".tile");
+    if (tile && n.n > 0) {
+      var badge = make("span", "plus plus-" + kind, big);
+      tile.appendChild(badge);
+      setTimeout(function () { if (badge.parentNode) { badge.parentNode.removeChild(badge); } },
+                 2400);
+    }
+
+    /* The line, across the felt. */
+    var box = el("news");
+    if (!line || !box) { return; }
+    clear(box);
+    box.className = "news news-" + kind;
+    if (n.why !== "draw" && n.why !== "time") { box.appendChild(make("b", "big", big)); }
+    box.appendChild(make("span", null, line));
+    box.hidden = false;
+    once(box, "showing");
+    clearTimeout(newsTimer);
+    newsTimer = setTimeout(function () { box.hidden = true; }, n.why === "stack" ? 4200 : 3200);
+  }
+
   /* ---------- somebody calls UNO ----------
      Whoever called it — you, or the table for you — gets a shout over their head for a
      moment, so a call nobody tapped is still a call everybody sees. */
@@ -863,7 +931,6 @@
   function rulesLine() {
     var on = [], o = state.options || {};
     if (o.stacking) { on.push("stacking +2 and +4"); }
-    if (o.draw_until) { on.push("draw until you can play"); }
     if (o.seven_zero) { on.push("7 swaps, 0 passes round"); }
     if (o.free_wild_four) { on.push("wild +4 any time"); }
     return on.length ? on.join(" · ") : "The rules on the box.";
@@ -877,6 +944,7 @@
       lineNodes = {};
       tableAt = null;
       clear(el("hand"));
+      newsSeen = 0;                       // a new round counts its news from one again
     }
     if (data.seats && state.seats && data.seats.length !== state.seats.length) {
       /* Somebody sat down or got up between rounds: everybody's place round the felt

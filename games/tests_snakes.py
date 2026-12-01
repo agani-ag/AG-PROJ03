@@ -491,7 +491,7 @@ class MakingABoardTests(TestCase):
         self.assertEqual(room.target, 0)
 
     def test_the_card_games_switches_do_not_leak_onto_a_board(self):
-        """draw_until is ticked by default and sits in the same form. It means nothing on
+        """auto_uno is ticked by default and sits in the same form. It means nothing on
         a board and must not end up stored as if it did."""
         self.client.post(reverse('games_new'), sent_by_default(self.page, game='snakes'))
         self.assertEqual(set(self.newest().options), set(rules.DEFAULTS))

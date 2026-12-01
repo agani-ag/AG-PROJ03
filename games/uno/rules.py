@@ -38,12 +38,12 @@ CAUGHT_PENALTY = 2
 #: The arguments people actually have, and what the box says.
 DEFAULTS = {
     'stacking': False,        # +2 on +2 and +4 on +4, the total falling on whoever stops
-    # ON, and the one place this differs from the printed rules by default. The box says
-    # take exactly one card and lose your turn if it does not fit. On a phone that reads as
-    # a punishment: you tap the pile, something appears, and your turn is gone before you
-    # have seen what you got. Drawing until something fits is how people actually play, and
-    # anybody who wants the printed rule turns this off when they make the table.
-    'draw_until': True,
+    # There is no "draw until you can play" any more. It was on by default, and it was why
+    # a round took so long: one unlucky turn could pull six or eight cards off the pile, and
+    # the hand that was nearly out was suddenly nowhere near. Asked for in so many words —
+    # take ONE card; if it fits you may play it, and if not, that one card is all you take
+    # and the turn moves on. That is also the printed rule. A table that was made with the
+    # old switch on simply no longer has it: `options` drops any name not listed here.
     'seven_zero': False,      # 7 swaps hands with a chosen seat, 0 passes every hand round
     'free_wild_four': False,  # a wild draw four whenever you like, rather than only when stuck
     # ON. Playing your second-to-last card calls UNO for you. Five seconds to find a button
@@ -119,6 +119,7 @@ def new_round(seats, now, rng=None, opts=None):
         'think_until': None,
         'misses': [0] * count,
         'log': [],
+        'news': None,
         'winner': None,
         'phase': 'playing',
     }
@@ -137,7 +138,8 @@ def new_round(seats, now, rng=None, opts=None):
         _say(state, 'Play starts the other way round')
         _advance(state)
     elif value == 'draw2':
-        _give(state, state['turn'], 2, rng)
+        given = _give(state, state['turn'], 2, rng)
+        _news(state, state['turn'], len(given), 'draw2')
         _say(state, 'The first player drew two and was skipped')
         _advance(state)
 
@@ -187,6 +189,27 @@ def _refill(state, rng):
     state['discard'] = [top]
     _say(state, 'The pile was shuffled back in')
     return True
+
+
+def _news(state, seat, many, why, by=None, fits=None):
+    """Cards just handed to somebody — the one thing the table must SEE happen.
+
+    A count going from 5 to 9 beside a face is easy to miss and impossible to explain; a +4
+    that lands on somebody should say so, and say who. So every time cards are given, this
+    says how many, to whom, why, and who did it:
+
+        why   'draw2' / 'draw4'  a +2 or +4 (or a stack of them) landed on them
+              'stack'            a +2 or +4 was put on the stack; `many` is now waiting
+              'caught'           caught without calling UNO
+              'draw'             took one from the pile (`fits`: whether it can be played)
+              'time'             their turn ran out and the table took one for them
+        by    the seat that caused it, where one did
+
+    `id` only ever goes up, so a page can tell a new one from the one it already showed.
+    """
+    last = state.get('news') or {}
+    state['news'] = {'id': last.get('id', 0) + 1, 'seat': seat, 'n': many, 'why': why,
+                     'by': by, 'fits': fits}
 
 
 def _give(state, seat, many, rng):
@@ -349,34 +372,37 @@ def draw(state, seat, now, rng=None, opts=None):
 
     pending = state['pending']
     if pending['n']:
-        _give(state, seat, pending['n'], rng)
-        _say(state, f'Took {pending["n"]} cards')
-        state['pending'] = {'n': 0, 'kind': None}
+        _take_the_stack(state, seat, rng)
         _advance(state)
         _start_turn(state, now)
         return state, None
 
-    # The hand is read back each time rather than held: _give rebinds state['hands'][seat],
-    # so a reference taken before the first draw is a different list by the second. It
-    # matters — whether a drawn wild draw four may be played depends on what else is in
-    # there, and in draw-until mode something of that colour may have arrived on the way.
+    # ONE card. Whether it can be played is read against the hand as it is now — _give
+    # rebinds state['hands'][seat], and whether a drawn wild draw four may go down depends
+    # on what else is in there.
     taken = _give(state, seat, 1, rng)
-    while (opts['draw_until'] and taken
-           and not playable(state, taken[-1], state['hands'][seat], opts)):
-        more = _give(state, seat, 1, rng)
-        if not more:
-            break
-        taken += more
-    _say(state, 'Drew a card' if len(taken) == 1 else f'Drew {len(taken)} cards')
+    fits = bool(taken) and playable(state, taken[-1], state['hands'][seat], opts)
+    _news(state, seat, len(taken), 'draw', fits=fits)
+    _say(state, 'Drew a card')
 
-    # Drawn something you can use? The turn stays with you, to play it or pass. Otherwise it is
-    # over — there is nothing to decide and making somebody tap "pass" is not a decision.
-    if taken and playable(state, taken[-1], state['hands'][seat], opts):
+    # It fits? The turn stays with you, to play it or keep it. Otherwise that one card is
+    # all you take, and the turn is over — there is nothing to decide, and making somebody
+    # tap "pass" is not a decision.
+    if fits:
         state['drew'] = taken[-1]
         return state, None
     _advance(state)
     _start_turn(state, now)
     return state, None
+
+
+def _take_the_stack(state, seat, rng):
+    """Whoever stops a stack of +2s or +4s takes all of it."""
+    pending = state['pending']
+    given = _give(state, seat, pending['n'], rng)
+    _news(state, seat, len(given), pending['kind'] or 'draw2')
+    _say(state, f'Took {pending["n"]} cards')
+    state['pending'] = {'n': 0, 'kind': None}
 
 
 def pass_turn(state, seat, now):
@@ -413,7 +439,8 @@ def catch(state, by, now):
     if window['seat'] == by:
         return state, 'You cannot catch yourself.'
     caught = window['seat']
-    _give(state, caught, CAUGHT_PENALTY, _SYSTEM)
+    given = _give(state, caught, CAUGHT_PENALTY, _SYSTEM)
+    _news(state, caught, len(given), 'caught', by=by)
     state['uno'] = None
     _say(state, 'Caught without calling it — two cards')
     return state, None
@@ -431,7 +458,9 @@ def _settle(state, seat, card, now, rng, opts):
         # card still has to be taken, and those cards count towards the winner's score.
         if value in ('draw2', 'draw4'):
             many = 2 if value == 'draw2' else 4
-            _give(state, _next(state), many, rng)
+            victim = _next(state)
+            given = _give(state, victim, many, rng)
+            _news(state, victim, len(given), value, by=seat)
             _say(state, f'Next player drew {many}')
         state['phase'] = 'over'
         state['winner'] = seat
@@ -460,10 +489,12 @@ def _settle(state, seat, card, now, rng, opts):
         if opts['stacking']:
             state['pending'] = {'n': state['pending']['n'] + many, 'kind': value}
             _advance(state)
+            _news(state, state['turn'], state['pending']['n'], 'stack', by=seat)
             _start_turn(state, now)
             return
         victim = _next(state)
-        _give(state, victim, many, rng)
+        given = _give(state, victim, many, rng)
+        _news(state, victim, len(given), value, by=seat)
         _say(state, f'Next player drew {many}')
         _advance(state, 2)
         _start_turn(state, now)
@@ -524,8 +555,13 @@ def tick(state, now, rng=None, opts=None):
             _say(state, f'Colour is now {state["colour"]}')
         if state['need_swap']:
             state['need_swap'] = False
+        elif state['pending']['n']:
+            # A stack waiting on them is theirs to take. It used to be one card, and the
+            # whole stack walked on to the next player, who had done nothing at all.
+            _take_the_stack(state, seat, rng)
         elif state['drew'] is None:
-            _give(state, seat, 1, rng)
+            given = _give(state, seat, 1, rng)
+            _news(state, seat, len(given), 'time')
         _say(state, 'Ran out of time')
         _advance(state)
         _start_turn(state, now)
@@ -578,6 +614,15 @@ def round_points(state):
 # --------------------------------------------------------------------------- #
 # What one player is allowed to see
 # --------------------------------------------------------------------------- #
+def _news_for(news, seat):
+    if not news:
+        return None
+    out = dict(news)
+    if out.get('seat') != seat:
+        out.pop('fits', None)
+    return out
+
+
 def view(state, seat, opts=None):
     """The table as one seat sees it.
 
@@ -605,6 +650,9 @@ def view(state, seat, opts=None):
         'draw_count': len(state['draw']),
         'pending': state['pending']['n'],
         'said_uno': list(state['said_uno']),
+        # Who was just handed cards, how many and why. Whether the card somebody drew can
+        # be played is theirs alone to know: everybody else is told only that they took one.
+        'news': _news_for(state.get('news'), seat),
         'uno_open': bool(window),
         'uno_seat': window['seat'] if window else None,
         'need_colour': state['need_colour'],

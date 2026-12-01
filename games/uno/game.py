@@ -58,9 +58,9 @@ ACTIONS = {
 def autoplay(state, turn, now, rng=None, opts=None):
     """Nothing in that hand matches, so the table draws for them. Returns `(state, moved)`.
 
-    Drawing is not a decision — the rules make you take one either way, and in draw-until
-    they make you keep taking until you can play — so tapping to be told that is a tap that
-    decides nothing.
+    Drawing is not a decision — the rules make you take one either way — so tapping to be
+    told that is a tap that decides nothing. One card comes; if it fits, the turn waits for
+    them to play it or keep it, and if not, the turn moves on.
 
     Only one condition here, and it is the one this layer owns: whether the hand has
     anything in it. Everything else that must NOT be drawn over — a colour still to be

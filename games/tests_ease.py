@@ -16,7 +16,7 @@ from django.test import TestCase
 
 from games.ludo import board as ludo_board, rules as ludo
 from games.snakes import board as snakes_board, game as snakes_game, rules as snakes
-from games.tests_rules import at, card, table
+from games.tests_rules import Fixed, at, card, other, table
 from games.tests_snakes import NOW, Dice, fresh as snakes_fresh
 from games.uno import game as uno_game, rules as uno
 
@@ -308,3 +308,103 @@ class NobodyGoesBackwardsTests(TestCase):
         self.assertNotIn('bounced', js)
         self.assertIn('for (var n = last.from + 1; n <= last.landed; n += 1) { out.push(n); }',
                       js)
+
+
+class TheTableSaysWhoGotCardsTests(TestCase):
+    """Asked for: "When User Use +2 Or +4 - Show A Proper Message - +4 Will Adding to X User".
+    Every way the rules hand somebody cards leaves `news` saying who, how many, why and who
+    did it — and a test for each, because the one that is forgotten is the one that leaves
+    a count jumping with no explanation."""
+
+    STACK = {'stacking': True}
+
+    def test_a_draw_two_says_who_takes_two_and_who_played_it(self):
+        state = table([[card('red', 'draw2'), card('blue', '4')], [0], [1]], top=card('red', '3'))
+        state, _ = uno.play(state, 0, card('red', 'draw2'), at(1))
+        news = state['news']
+        self.assertEqual((news['seat'], news['n'], news['why'], news['by']), (1, 2, 'draw2', 0))
+
+    def test_a_wild_draw_four_says_four(self):
+        state = table([[card(None, 'draw4'), card('blue', '4')], [0], [1]], top=card('red', '3'))
+        state, _ = uno.play(state, 0, card(None, 'draw4'), at(1))
+        state, _ = uno.choose_colour(state, 0, 'blue', at(2))
+        news = state['news']
+        self.assertEqual((news['seat'], news['n'], news['why'], news['by']), (1, 4, 'draw4', 0))
+
+    def test_going_out_on_a_plus_two_still_says_so(self):
+        state = table([[card('red', 'draw2')], [0], [1]], top=card('red', '3'))
+        state, _ = uno.play(state, 0, card('red', 'draw2'), at(1))
+        self.assertEqual(state['phase'], 'over')
+        self.assertEqual((state['news']['seat'], state['news']['n']), (1, 2))
+
+    def test_a_stack_says_how_many_are_waiting_and_then_who_took_them(self):
+        state = table([[card('red', 'draw2'), card('blue', '4')],
+                       [other('blue', 'draw2'), card('green', '4')],
+                       [card('green', '9')]], top=card('red', '3'))
+        state, _ = uno.play(state, 0, card('red', 'draw2'), at(1), opts=self.STACK)
+        self.assertEqual((state['news']['why'], state['news']['seat'], state['news']['n']),
+                         ('stack', 1, 2))
+        state, _ = uno.play(state, 1, other('blue', 'draw2'), at(2), opts=self.STACK)
+        self.assertEqual((state['news']['why'], state['news']['seat'], state['news']['n'],
+                          state['news']['by']), ('stack', 2, 4, 1))
+        state, _ = uno.draw(state, 2, at(3), opts=self.STACK)
+        self.assertEqual((state['news']['why'], state['news']['seat'], state['news']['n']),
+                         ('draw2', 2, 4))
+
+    def test_being_caught_says_who_caught_whom(self):
+        state = table([[card('red', '9'), card('blue', '1')], [0], [1]], top=card('red', '3'))
+        state, _ = uno.play(state, 0, card('red', '9'), at(1))
+        state, _ = uno.catch(state, 2, at(2))
+        news = state['news']
+        self.assertEqual((news['seat'], news['n'], news['why'], news['by']), (0, 2, 'caught', 2))
+
+    def test_one_card_from_the_pile_says_whether_it_fits_to_its_owner_only(self):
+        state = table([[card('blue', '9')], [0], [1]], top=card('red', '3'),
+                      pile=[card('green', '2')])
+        state, _ = uno.draw(state, 0, at(1))
+        self.assertEqual((state['news']['why'], state['news']['n'], state['news']['fits']),
+                         ('draw', 1, False))
+        mine, theirs = uno.view(state, 0)['news'], uno.view(state, 1)['news']
+        self.assertIs(mine['fits'], False)
+        self.assertNotIn('fits', theirs, "whether a drawn card fits is nobody else's business")
+        self.assertEqual(theirs['n'], 1, "but that they took one is everybody's")
+
+    def test_the_first_card_turned_over_can_be_news_too(self):
+        for seed in range(400):
+            state = uno.new_round([0, 1, 2], at(0), random.Random(seed))
+            if uno.deck.value_of(state['discard'][0]) == 'draw2':
+                self.assertEqual((state['news']['why'], state['news']['seat'],
+                                  state['news']['n']), ('draw2', 0, 2))
+                return
+        self.skipTest('no opening draw two in 400 deals')
+
+    def test_each_piece_of_news_is_newer_than_the_last(self):
+        state = table([[card('red', 'draw2'), card('red', '5'), card('red', '6')],
+                       [card('blue', '7'), card('blue', '8')], [1]], top=card('red', '3'))
+        state, _ = uno.play(state, 0, card('red', 'draw2'), at(1))
+        first = state['news']['id']
+        state['turn'] = 0
+        state, _ = uno.draw(state, 0, at(2))
+        self.assertGreater(state['news']['id'], first)
+
+    def test_a_turn_that_runs_out_under_a_stack_takes_the_stack(self):
+        """It used to take one card and pass the whole stack on to somebody who had done
+        nothing."""
+        state = table([[card('red', 'draw2'), card('blue', '4')], [card('green', '4')],
+                       [card('green', '9')]], top=card('red', '3'))
+        state, _ = uno.play(state, 0, card('red', 'draw2'), at(1), opts=self.STACK)
+        state, moved = uno.tick(state, at(1 + uno.TURN_SECONDS + 1), rng=Fixed(),
+                                opts=self.STACK)
+        self.assertTrue(moved)
+        self.assertEqual(len(state['hands'][1]), 3, 'their one card and the two waiting')
+        self.assertEqual(state['pending']['n'], 0)
+        self.assertEqual((state['news']['seat'], state['news']['n']), (1, 2))
+
+    def test_the_table_shows_it(self):
+        js = (STATIC / 'user.js').read_text(encoding='utf-8')
+        page = (TEMPLATES / 'room.html').read_text(encoding='utf-8')
+        self.assertIn('id="news"', page)
+        self.assertIn('tell(game);', js)
+        for words in (' takes ', 'added to the stack', 'no UNO called',
+                      'no match, so your turn passes'):
+            self.assertIn(words, js)

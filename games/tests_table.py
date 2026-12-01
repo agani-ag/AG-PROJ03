@@ -702,9 +702,9 @@ class EndingAndLeavingTests(TestCase):
         service.close(self.room)
         Room.objects.filter(pk=self.room.pk).update(phase=Room.Phase.LOBBY)
         self.room.refresh_from_db()
-        self.client.post(self.url, {'what': 'rules', 'draw_until': 'on', 'target': '0'})
+        self.client.post(self.url, {'what': 'rules', 'seven_zero': 'on', 'target': '0'})
         self.room.refresh_from_db()
-        self.assertTrue(self.room.options['draw_until'])
+        self.assertTrue(self.room.options['seven_zero'])
         self.assertFalse(self.room.options['stacking'])
 
     def test_but_never_in_the_middle_of_one(self):
@@ -715,10 +715,11 @@ class EndingAndLeavingTests(TestCase):
         self.room.refresh_from_db()
         self.assertEqual(self.room.options, before)
 
-    def test_a_new_table_draws_until_you_can_play(self):
-        """The default that makes the pile bearable. Tables made before it keep their own."""
+    def test_a_new_table_calls_uno_for_you(self):
+        """The default that takes the race out of the last card."""
         made = service.make_room(self.player)
-        self.assertTrue(made.options['draw_until'])
+        self.assertTrue(made.options['auto_uno'])
+        self.assertNotIn('draw_until', made.options, 'there is no draw-until any more')
 
 
 class JoiningGamesTests(TestCase):
@@ -1223,8 +1224,8 @@ class TheFirstScreenTests(TestCase):
         """The whole point of a default: you never see it and it is still right."""
         page = self.client.get(reverse('games_home')).content.decode()
         sent = self.submitted_by_default(page)
-        self.assertIn('draw_until', sent,
-                      'nothing would carry draw-until, so every new table would turn it off')
+        self.assertIn('auto_uno', sent,
+                      'nothing would carry auto-UNO, so every new table would turn it off')
         reply = self.client.post(reverse('games_new'), sent)
         self.assertEqual(reply.status_code, 302)
         room = Room.objects.order_by('-id').first()

@@ -56,10 +56,6 @@ are on `data-*` rather than built in JavaScript.
         <label class="tg"><input type="checkbox" name="stacking" {% if options.stacking %}checked{% endif %}>
           <span class="grow"><b style="font-size:14px">Stacking</b>
             <span class="tiny">+2 on +2, +4 on +4</span></span><span class="sw"><i></i></span></label>
-        <label class="tg"><input type="checkbox" name="draw_until" {% if options.draw_until %}checked{% endif %}>
-          <span class="grow"><b style="font-size:14px">Draw until you can play</b>
-            <span class="tiny">Off is the printed rule — one card, and your turn is over</span></span>
-          <span class="sw"><i></i></span></label>
         <label class="tg"><input type="checkbox" name="seven_zero" {% if options.seven_zero %}checked{% endif %}>
           <span class="grow"><b style="font-size:14px">7 and 0 swap hands</b>
             <span class="tiny">7 trades, 0 passes every hand round</span></span>
@@ -114,6 +110,10 @@ are on `data-*` rather than built in JavaScript.
         <div class="played" id="disc"></div>
         <span class="lab" id="colour-word"></span>
       </div>
+
+      {% comment %}Who was just handed cards, and why: "Preethi's +4 — Rahul takes 4
+      cards". Over the felt, where everybody is already looking, for a few seconds.{% endcomment %}
+      <div class="news" id="news" role="status" aria-live="polite" hidden></div>
 
       <div class="spot mine" id="me-seat"></div>
 
